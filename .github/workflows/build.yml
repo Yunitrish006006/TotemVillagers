@@ -95,6 +95,7 @@ jobs:
         env:
           SDL_VIDEO_DRIVER: x11
           TOTEM_TRACKING_GRAPHICS_BACKEND: VULKAN
+          JAVA_TOOL_OPTIONS: -Drenderpearl.vulkan.allowcpudevice=true
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y libvulkan1 mesa-vulkan-drivers vulkan-tools xvfb xauth
