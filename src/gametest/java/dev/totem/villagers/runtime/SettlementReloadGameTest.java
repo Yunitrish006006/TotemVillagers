@@ -48,7 +48,18 @@ public final class SettlementReloadGameTest {
         jobs.putAssignment(loggerJob);
         var spareHome = spare.getBrain().getMemory(MemoryModuleType.HOME).orElseThrow();
         settings.setMode(WorkBackedTradingMode.ENFORCED);
+        boolean[] unloading = {false};
+        int[] unloaded = {0};
+        boolean[] reloaded = {false};
+        boolean[] released = {false};
+        boolean[] changedWhileAway = {false};
+        String[] deadlineEvidence = {"not captured"};
         h.runBeforeTestEnd(() -> {
+            deadlineEvidence[0] = "unloading=" + unloading[0] + " unloadedTicks=" + unloaded[0]
+                    + " reloaded=" + reloaded[0] + " released=" + released[0]
+                    + " loaded=" + level.isLoaded(base)
+                    + " ticking=" + level.areEntitiesActuallyLoadedAndTicking(new net.minecraft.world.level.ChunkPos(chunkX, chunkZ))
+                    + " residents=" + residents.stream().map(id -> id + ":" + (level.getEntity(id) != null)).toList();
             settings.setMode(previous);
             for (var id : residents) {
                 var resident = level.getEntity(id);
@@ -59,16 +70,11 @@ public final class SettlementReloadGameTest {
             jobs.removeZone(forest.id());
             level.setChunkForced(chunkX,chunkZ,false);
         });
-        boolean[] unloading = {false};
-        int[] unloaded = {0};
-        boolean[] reloaded = {false};
-        boolean[] released = {false};
-        boolean[] changedWhileAway = {false};
         h.succeedWhen(() -> {
             if (!unloading[0]) {
                 h.assertTrue(level.areEntitiesActuallyLoadedAndTicking(new net.minecraft.world.level.ChunkPos(chunkX,chunkZ))
                         && residents.stream().allMatch(id -> level.getEntity(id) instanceof Villager),
-                        "Waiting for the initial three residents to be tracked in their ticking chunk");
+                        "Waiting for the initial three residents to be tracked in their ticking chunk; " + deadlineEvidence[0]);
                 unloading[0] = true;
                 level.setChunkForced(chunkX,chunkZ,false);
             }

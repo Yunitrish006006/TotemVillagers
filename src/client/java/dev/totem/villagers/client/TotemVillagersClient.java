@@ -11,6 +11,5 @@ public final class TotemVillagersClient implements ClientModInitializer {
         ModelLayerRegistry.registerModelLayer(VillagerPlayerLikeItemLayer.MODEL_LAYER,
                 VillagerPlayerLikeItemLayer::createLayerDefinition);
         TradeSnapshotClient.register();
-        WoodcutterScreenRegistration.register();
     }
 }

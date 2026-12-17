@@ -4,6 +4,9 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.npc.villager.Villager;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.StairBlock;
+import net.minecraft.world.level.block.state.properties.Half;
 import net.minecraft.world.level.pathfinder.Path;
 import net.minecraft.world.level.pathfinder.PathComputationType;
 
@@ -119,7 +122,7 @@ public final class WorldWorkNavigation {
             for (int targetElevation = 0; targetElevation <= 2; targetElevation++) {
                 BlockPos stance = target.relative(direction).below(targetElevation);
                 if (!level.isLoaded(stance)
-                        || !level.getBlockState(stance.below()).isFaceSturdy(level, stance.below(), Direction.UP)
+                        || !hasWorkStanceSupport(level, stance)
                         || !level.getBlockState(stance).isPathfindable(PathComputationType.LAND)
                         || !level.getBlockState(stance.above()).isPathfindable(PathComputationType.LAND)) {
                     continue;
@@ -128,5 +131,14 @@ public final class WorldWorkNavigation {
             }
         }
         return Set.copyOf(result);
+    }
+
+    private static boolean hasWorkStanceSupport(ServerLevel level, BlockPos stance) {
+        BlockPos supportPos = stance.below();
+        var support = level.getBlockState(supportPos);
+        // Generated mines use bottom stairs, whose upper face is not full.
+        // Vanilla pathfinding still decides whether this stance is reachable.
+        return support.isFaceSturdy(level, supportPos, Direction.UP)
+                || (support.is(Blocks.COBBLESTONE_STAIRS) && support.getValue(StairBlock.HALF) == Half.BOTTOM);
     }
 }

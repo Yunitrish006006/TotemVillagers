@@ -1,6 +1,8 @@
 package dev.totem.villagers.command;
 
-import com.mojang.brigadier.arguments.StringArgumentType;
+import net.minecraft.commands.arguments.StringArgument;
+import net.minecraft.commands.suggestions.SuggestionProviders;
+import net.minecraft.server.permissions.PermissionCheck;
 import net.minecraft.commands.arguments.IdentifierArgument;
 import dev.totem.villagers.builder.BuilderSite;
 import dev.totem.villagers.builder.BuilderSiteSavedData;
@@ -29,29 +31,29 @@ public final class TotemVillagersCommands {
     public static void register() {
         CommandRegistrationCallback.EVENT.register((dispatcher, registryAccess, environment) -> {
             var root = Commands.literal("totemvillagers")
-                    .requires(source -> source.permissions().hasPermission(Permissions.COMMANDS_ADMIN));
+                    .requires(Commands.hasPermission(new PermissionCheck.Require(Permissions.COMMANDS_ADMIN)));
             var modeCommand = Commands.literal("mode");
-            modeCommand.then(Commands.argument("mode", StringArgumentType.word())
-                            .suggests((context, builder) -> {
+            modeCommand.then(Commands.argument("mode", StringArgument.word())
+                            .suggests(SuggestionProviders.serverOnly((server, context, builder) -> {
                                 for (WorkBackedTradingMode configuredMode : WorkBackedTradingMode.values()) {
                                     builder.suggest(configuredMode.id());
                                 }
                                 return builder.buildFuture();
-                            })
-                            .executes(context -> setMode(context.getSource(), StringArgumentType.getString(context, "mode"))));
+                            }))
+                            .executes(context -> setMode(context.getSource(), StringArgument.getString(context, "mode"))));
             modeCommand.then(Commands.literal("status").executes(context -> showMode(context.getSource())));
             root.then(modeCommand);
             root.then(Commands.literal("start").executes(context -> startPlaying(context.getSource())));
             root.then(Commands.literal("role")
                     .then(Commands.argument("villager", UuidArgument.uuid())
                             .then(Commands.argument("role", IdentifierArgument.id())
-                                    .suggests((context, builder) -> {
+                                    .suggests(SuggestionProviders.serverOnly((server, context, builder) -> {
                                         builder.suggest("totem:miner");
                                         builder.suggest("totem:lumberjack");
                                         builder.suggest("totem:builder");
                                         builder.suggest("totem:guard");
                                         return builder.buildFuture();
-                                    })
+                                    }))
                                     .executes(context -> assignSpecialistRole(context.getSource(),
                                             UuidArgument.getUuid(context, "villager"),
                                             IdentifierArgument.getId(context, "role").toString())))));

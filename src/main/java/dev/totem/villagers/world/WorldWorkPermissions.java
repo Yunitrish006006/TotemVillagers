@@ -50,7 +50,7 @@ public final class WorldWorkPermissions {
                         net.minecraft.world.level.ChunkPos.getZ(startPos));
                 if (startChunk == null) return false;
                 var start = startChunk.getStartForStructure(group.getKey());
-                if (start != null && start.isValid() && start.getPieces().stream()
+                if (start != null && start.getPieces().stream()
                         .anyMatch(piece -> piece.getBoundingBox().isInside(pos))) return false;
             }
         }

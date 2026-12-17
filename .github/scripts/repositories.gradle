@@ -1,0 +1,13 @@
+allprojects {
+    repositories {
+        exclusiveContent {
+            forRepository {
+                maven {
+                    name = 'relativitymcMappings'
+                    url = 'https://repo.codemc.io/repository/relativitymc/'
+                }
+            }
+            filter { includeGroup 'org.relativitymc' }
+        }
+    }
+}

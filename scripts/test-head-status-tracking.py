@@ -79,6 +79,9 @@ def run(world, reports):
         (folder / "whitelist.json").write_text(json.dumps(players))
         server_log, server = launch("server", "server", ["nogui"])
         wait_for_message(server_log, server, "Tracking fixture ready")
+        command("time set 3000")
+        command("gamerule advance_time false")
+        wait_for_message(server_log, server, "Tracking fixture material ready")
         viewers = []
         for name, z in [("Near", ".5"), ("Far", "-6.5")]:
             folder = world / name

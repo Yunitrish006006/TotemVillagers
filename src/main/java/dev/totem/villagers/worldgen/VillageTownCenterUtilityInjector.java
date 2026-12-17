@@ -1,5 +1,6 @@
 package dev.totem.villagers.worldgen;
 
+import com.google.common.base.Suppliers;
 import dev.totem.villagers.mixin.StructureTemplateAccessor;
 import dev.totem.villagers.mixin.StructureTemplatePaletteAccessor;
 import net.minecraft.core.BlockPos;
@@ -54,7 +55,8 @@ public final class VillageTownCenterUtilityInjector {
             }
             if (changed) {
                 accessor.totemVillagers$cache().clear();
-                accessor.totemVillagers$setCachedJigsaws(null);
+                accessor.totemVillagers$setJigsaws(Suppliers.memoize(() -> palette.blocks(Blocks.JIGSAW)
+                        .stream().map(StructureTemplate.JigsawBlockInfo::parse).toList()));
             }
         }
     }

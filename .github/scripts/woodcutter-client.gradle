@@ -1,0 +1,16 @@
+import groovy.json.JsonOutput
+import groovy.json.JsonSlurper
+
+allprojects {
+    afterEvaluate {
+        tasks.named('processGametestResources') {
+            inputs.property('totemFocusedWoodcutterTest', true)
+            doLast {
+                def manifest = new File(destinationDir, 'fabric.mod.json')
+                def mod = new JsonSlurper().parse(manifest)
+                mod.entrypoints['fabric-client-gametest'] = ['dev.totem.villagers.client.WoodcutterScreenClientGameTest']
+                manifest.text = JsonOutput.prettyPrint(JsonOutput.toJson(mod)) + '\n'
+            }
+        }
+    }
+}

@@ -14,6 +14,7 @@ import net.minecraft.world.phys.AABB;
 public final class HeadStatusTrackingClient implements ClientModInitializer {
     private boolean observed;
     private boolean cleared;
+    private int ticks;
 
     @Override
     public void onInitializeClient() {
@@ -23,6 +24,9 @@ public final class HeadStatusTrackingClient implements ClientModInitializer {
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
             if (cleared || client.player == null || client.level == null) return;
             var workers = client.level.getEntitiesOfClass(Villager.class, new AABB(-1, 100, 3, 2, 103, 6));
+            if (++ticks % 200 == 0) com.mojang.logging.LogUtils.getLogger().info(
+                    "Tracking {} diagnostic player={} workers={} displays={}", viewer, client.player.position(),
+                    workers.size(), workers.stream().map(v -> VillagerHeadStatus.display(v)).toList());
             if (workers.size() != 1) return;
             var worker = workers.getFirst();
             double range = client.player.distanceToSqr(worker);
@@ -31,6 +35,8 @@ public final class HeadStatusTrackingClient implements ClientModInitializer {
             var state = client.getEntityRenderDispatcher().getRenderer(worker).createRenderState(worker, 1);
             var label = ((VillagerWorkAnimationRenderState)state).totemVillagers$status();
             var display = VillagerHeadStatus.display(worker);
+            if (ticks % 200 == 0) com.mojang.logging.LogUtils.getLogger().info(
+                    "Tracking {} diagnostic range={} label={} display={}", viewer, range, label, display);
             if (!observed && display != null && display.kind() == VillagerHeadStatus.Kind.MATERIAL
                     && display.material().filter(m -> m.itemId().equals("minecraft:glowstone_dust") && m.count() == 2).isPresent()
                     && label != null) {

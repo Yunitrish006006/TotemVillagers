@@ -12,7 +12,7 @@ permissions:
 jobs:
   build-and-gametest:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 90
     steps:
       - name: Check out Villagers
         uses: actions/checkout@v4
@@ -30,7 +30,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: Yunitrish006006/TotemCore
-          ref: 424b90dc3929caa8c1afcfca7e63c50a64bde669
+          ref: b752da8effa78be92c6ce1d1cefef0931ad3f4d3
           path: .lockstep/TotemCore
           persist-credentials: false
 
@@ -38,7 +38,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: Yunitrish006006/TotemRemnant
-          ref: 728db4adbe16fa13d1f99da3f2309b2ae5f7613a
+          ref: 561d6e7f82280e5fe9ac53fc0d76245df6a4b0e9
           path: .lockstep/TotemRemnant
           persist-credentials: false
 
@@ -47,9 +47,9 @@ jobs:
         run: |
           set -euo pipefail
           chmod +x .lockstep/TotemCore/gradlew .lockstep/TotemRemnant/gradlew gradlew
-          ./.lockstep/TotemCore/gradlew -p .lockstep/TotemCore jar --no-daemon --stacktrace
+          ./.lockstep/TotemCore/gradlew -p .lockstep/TotemCore jar --init-script "${GITHUB_WORKSPACE}/.github/scripts/repositories.gradle" --no-daemon --stacktrace
           core_version="$(sed -n 's/^mod_version=//p' .lockstep/TotemCore/gradle.properties)"
-          test "$core_version" = '0.7.23'
+          test "$core_version" = '0.7.25'
           core_jar="${GITHUB_WORKSPACE}/.lockstep/TotemCore/build/libs/totem-core-${core_version}.jar"
           test -f "$core_jar"
           echo "CORE_JAR=$core_jar" >> "$GITHUB_ENV"
@@ -59,12 +59,12 @@ jobs:
         run: |
           set -euo pipefail
           ./.lockstep/TotemRemnant/gradlew -p .lockstep/TotemRemnant \
-            -PtotemCoreJar="$CORE_JAR" remapJar --no-daemon --stacktrace
+            -PtotemCoreJar="$CORE_JAR" remapJar --init-script "${GITHUB_WORKSPACE}/.github/scripts/repositories.gradle" --no-daemon --stacktrace
           remnant_version="$(sed -n 's/^mod_version=//p' .lockstep/TotemRemnant/gradle.properties)"
           echo "Resolved TotemRemnant version: ${remnant_version}"
           ls -la .lockstep/TotemRemnant/build/libs
-          test "$remnant_version" = '0.2.27'
-          remnant_jar="$GITHUB_WORKSPACE/.lockstep/TotemRemnant/build/libs/totem-remnant-0.2.27.jar"
+          test "$remnant_version" = '0.2.33'
+          remnant_jar="$GITHUB_WORKSPACE/.lockstep/TotemRemnant/build/libs/totem-remnant-0.2.33.jar"
           test -n "$remnant_jar"
           test -f "$remnant_jar"
           echo "Using TotemRemnant artifact: ${remnant_jar#${GITHUB_WORKSPACE}/}"
@@ -77,7 +77,7 @@ jobs:
           test -f "$CORE_JAR"
           test -f "$REMNANT_JAR"
           ./gradlew -PtotemCoreJar="$CORE_JAR" -PtotemRemnantJar="$REMNANT_JAR" \
-            test assemble compileGametestJava --no-daemon --stacktrace
+            test assemble compileGametestJava --init-script "${GITHUB_WORKSPACE}/.github/scripts/repositories.gradle" --no-daemon --stacktrace
 
       - name: Run server GameTests
         shell: bash
@@ -86,7 +86,7 @@ jobs:
           test -f "$CORE_JAR"
           test -f "$REMNANT_JAR"
           ./gradlew -PtotemCoreJar="$CORE_JAR" -PtotemRemnantJar="$REMNANT_JAR" \
-            runGameTest --no-daemon --stacktrace
+            runGameTest --init-script "${GITHUB_WORKSPACE}/.github/scripts/repositories.gradle" --no-daemon --stacktrace
 
       - name: Verify personal resource parcels across two restarts
         run: scripts/test-resource-parcel-restart.sh -PtotemCoreJar="$CORE_JAR" -PtotemRemnantJar="$REMNANT_JAR"
@@ -95,6 +95,7 @@ jobs:
         env:
           SDL_VIDEO_DRIVER: x11
           TOTEM_TRACKING_GRAPHICS_BACKEND: VULKAN
+          JAVA_TOOL_OPTIONS: -Drenderpearl.vulkan.allowcpudevice=true
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y libvulkan1 mesa-vulkan-drivers vulkan-tools xvfb xauth
@@ -103,6 +104,29 @@ jobs:
           export VK_DRIVER_FILES="${icds[0]}" VK_ICD_FILENAMES="${icds[0]}"
           xvfb-run -a vulkaninfo --summary
           python3 scripts/test-head-status-tracking.py -PtotemCoreJar="$CORE_JAR" -PtotemRemnantJar="$REMNANT_JAR"
+
+      - name: Verify server-opened woodcutter screen
+        env:
+          SDL_VIDEO_DRIVER: x11
+          JAVA_TOOL_OPTIONS: -Drenderpearl.vulkan.allowcpudevice=true
+        run: |
+          set -euo pipefail
+          icds=(/usr/share/vulkan/icd.d/lvp_icd*.json)
+          test -f "${icds[0]}"
+          export VK_DRIVER_FILES="${icds[0]}" VK_ICD_FILENAMES="${icds[0]}"
+          ./gradlew -PtotemCoreJar="$CORE_JAR" -PtotemRemnantJar="$REMNANT_JAR" \
+            runProductionClientGameTest --init-script "${GITHUB_WORKSPACE}/.github/scripts/repositories.gradle" \
+            --init-script "${GITHUB_WORKSPACE}/.github/scripts/woodcutter-client.gradle" --no-daemon --stacktrace
+          compgen -G 'build/run/productionClientGameTest/screenshots/*_totem-villagers-woodcutter-server-open.png' > /dev/null
+          for screenshot in build/run/productionClientGameTest/screenshots/*_totem-villagers-woodcutter-server-open.png; do test -s "$screenshot"; done
+
+      - name: Preserve woodcutter screenshot
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: woodcutter-client-${{ github.run_attempt }}
+          path: build/run/productionClientGameTest/screenshots/*_totem-villagers-woodcutter-server-open.png
+          if-no-files-found: ignore
 
       - name: Preserve tracking diagnostics on failure
         if: failure()
@@ -120,20 +144,20 @@ jobs:
           archive="$(sed -n 's/^archives_base_name=//p' gradle.properties)"
           artifact="${archive}-${version}.jar"
           core_source="$(git -C .lockstep/TotemCore rev-parse HEAD)"
-          test "$core_source" = 424b90dc3929caa8c1afcfca7e63c50a64bde669
-          core_sha="$(sha512sum .lockstep/TotemCore/build/libs/totem-core-0.7.23.jar | awk '{print $1}')"
+          test "$core_source" = b752da8effa78be92c6ce1d1cefef0931ad3f4d3
+          core_sha="$(sha512sum .lockstep/TotemCore/build/libs/totem-core-0.7.25.jar | awk '{print $1}')"
           test "$core_sha" = "$(jq -er .core_artifact_sha512 ".github/staging/release-validation-${version}.json")"
           sha="$(sha512sum "build/libs/${artifact}" | awk '{print $1}')"
           test "$sha" = "$(jq -er .sha512 ".github/staging/release-validation-${version}.json")"
           dependency_source="$(git -C .lockstep/TotemRemnant rev-parse HEAD)"
-          test "$dependency_source" = 728db4adbe16fa13d1f99da3f2309b2ae5f7613a
+          test "$dependency_source" = 561d6e7f82280e5fe9ac53fc0d76245df6a4b0e9
           dependency_version="$(sed -n 's/^mod_version=//p' .lockstep/TotemRemnant/gradle.properties)"
-          test "$dependency_version" = 0.2.27
-          dependency_sha="$(sha512sum .lockstep/TotemRemnant/build/libs/totem-remnant-0.2.27.jar | awk '{print $1}')"
+          test "$dependency_version" = 0.2.33
+          dependency_sha="$(sha512sum .lockstep/TotemRemnant/build/libs/totem-remnant-0.2.33.jar | awk '{print $1}')"
           test "$dependency_sha" = "$(jq -er .remnant_artifact_sha512 ".github/staging/release-validation-${version}.json")"
           mkdir -p build/release-artifact
           cp "build/libs/${artifact}" build/release-artifact/
-          jq -n --arg repository "$GITHUB_REPOSITORY" --arg source "$GITHUB_SHA" --arg run "$GITHUB_RUN_ID" --arg attempt "$GITHUB_RUN_ATTEMPT" --arg version "$version" --arg artifact "$artifact" --arg sha "$sha" --arg core_source "$core_source" --arg core_sha "$core_sha" --arg dependency_source "$dependency_source" --arg dependency_sha "$dependency_sha" '{repository:$repository,source_commit:$source,run_id:$run,run_attempt:$attempt,version:$version,artifact:$artifact,sha512:$sha,core_version:"0.7.23",core_source_commit:$core_source,core_artifact_sha512:$core_sha,remnant_source_commit:$dependency_source,remnant_version:"0.2.27",remnant_artifact_sha512:$dependency_sha}' > build/release-artifact/build-provenance.json
+          jq -n --arg repository "$GITHUB_REPOSITORY" --arg source "$GITHUB_SHA" --arg run "$GITHUB_RUN_ID" --arg attempt "$GITHUB_RUN_ATTEMPT" --arg version "$version" --arg artifact "$artifact" --arg sha "$sha" --arg core_source "$core_source" --arg core_sha "$core_sha" --arg dependency_source "$dependency_source" --arg dependency_sha "$dependency_sha" '{repository:$repository,source_commit:$source,run_id:$run,run_attempt:$attempt,version:$version,artifact:$artifact,sha512:$sha,core_version:"0.7.25",core_source_commit:$core_source,core_artifact_sha512:$core_sha,remnant_source_commit:$dependency_source,remnant_version:"0.2.33",remnant_artifact_sha512:$dependency_sha}' > build/release-artifact/build-provenance.json
 
       - name: Upload immutable validated release artifact
         uses: actions/upload-artifact@v4

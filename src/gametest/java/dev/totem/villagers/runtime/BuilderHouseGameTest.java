@@ -32,6 +32,13 @@ public final class BuilderHouseGameTest {
         h.assertTrue(blueprint.blocks().stream().allMatch(b -> level.getBlockState(b.position()).isAir()),"Occupied starting footprint");
         var builder = BuilderSettlementGameTest.resident(h,"totem:builder",anchor.west(),anchor.offset(-5,0,4),false);
         var supplier = BuilderSettlementGameTest.resident(h,"totem:miner",anchor.west(10),anchor.offset(-12,0,4));
+        // The stationary supplier has no AI to advance a randomly initialized REST activity.
+        supplier.getBrain().setActiveActivityIfPossible(net.minecraft.world.entity.schedule.Activity.IDLE);
+        if (!supplier.getBrain().isActive(net.minecraft.world.entity.schedule.Activity.IDLE)) {
+            builder.discard();
+            supplier.discard();
+            h.fail("Stationary supplier could not enter its neutral activity");
+        }
         var work = assignments.createZone("totem:builder",BuilderSettlementGameTest.zone(owner,dim,anchor,anchor.offset(8,8,8)));
         var mine = assignments.createZone("totem:miner",BuilderSettlementGameTest.zone(owner,dim,anchor.west(12),anchor.west(9).above()));
         assignments.putAssignment(new WorkerAssignment(builder.getUUID(),"totem:builder",Optional.of(work.id()),Optional.empty()));
@@ -53,7 +60,17 @@ public final class BuilderHouseGameTest {
         var order = site.inConstructionOrder(blueprint);
         sites.registerOrReplace(site,owner);
         settings.setMode(WorkBackedTradingMode.ENFORCED);
+        String[] deadlineEvidence = {"not captured"};
         h.runBeforeTestEnd(() -> {
+            int next = sites.getByBuilder(builder.getUUID()).map(BuilderSite::nextBlockIndex).orElse(-1);
+            deadlineEvidence[0] = "step=" + next + " target="
+                    + (next >= 0 && next < order.blocks().size() ? order.blocks().get(next) : "none")
+                    + " position=" + builder.blockPosition().subtract(anchor) + " alive=" + builder.isAlive()
+                    + " sleeping=" + builder.isSleeping() + " food=" + dev.totem.villagers.needs.VillagerNutrition.foodLevel(builder)
+                    + " walk=" + builder.getBrain().getMemory(net.minecraft.world.entity.ai.memory.MemoryModuleType.WALK_TARGET)
+                    + " status=" + VillagerHeadStatus.current(builder) + " mode=" + settings.settings().mode()
+                    + " wallet=" + wallet.snapshot().stream().filter(s -> !s.isEmpty()).toList()
+                    + " supplier=" + stock.snapshot().stream().filter(s -> !s.isEmpty()).toList();
             sites.removeByBuilder(builder.getUUID(),owner);
             assignments.removeZone(work.id());
             assignments.removeZone(mine.id());
@@ -77,6 +94,25 @@ public final class BuilderHouseGameTest {
                 receipts[0] = balance;
             }
             var progress = sites.getByBuilder(builder.getUUID()).orElse(site).nextBlockIndex();
+            if (h.getTick() % 2000 == 0 && progress < 2) {
+                var target = order.blocks().get(progress).position();
+                org.slf4j.LoggerFactory.getLogger("BuilderHouse").info(
+                        "Builder progress tick={} step={} buyerPos={} supplierPos={} buyerHome={} supplierHome={} "
+                                + "buyerRest={} supplierRest={} supplierAvailable={} activity={} targetLoaded={} targetState={} "
+                                + "targetAllowed={} buyerTicking={} supplierTicking={} buyerPath={}",
+                        h.getTick(), progress, builder.blockPosition().subtract(anchor), supplier.blockPosition().subtract(anchor),
+                        builder.getBrain().getMemory(net.minecraft.world.entity.ai.memory.MemoryModuleType.HOME),
+                        supplier.getBrain().getMemory(net.minecraft.world.entity.ai.memory.MemoryModuleType.HOME),
+                        builder.getBrain().isActive(net.minecraft.world.entity.schedule.Activity.REST),
+                        supplier.getBrain().isActive(net.minecraft.world.entity.schedule.Activity.REST),
+                        VillageWorkshopApprenticeship.available(level, supplier),
+                        level.environmentAttributes().getValue(net.minecraft.world.attribute.EnvironmentAttributes.VILLAGER_ACTIVITY, builder.position()),
+                        level.isLoaded(target), level.getBlockState(target),
+                        dev.totem.villagers.world.WorldWorkPermissions.mayWork(level, builder, target),
+                        level.areEntitiesActuallyLoadedAndTicking(new net.minecraft.world.level.ChunkPos(builder.blockPosition().getX() >> 4, builder.blockPosition().getZ() >> 4)),
+                        level.areEntitiesActuallyLoadedAndTicking(new net.minecraft.world.level.ChunkPos(supplier.blockPosition().getX() >> 4, supplier.blockPosition().getZ() >> 4)),
+                        builder.getNavigation().getPath());
+            }
             if (!removed[0] && progress >= 20) {
                 // A resident removes one completed foundation log and returns it for the final repair.
                 var first = blueprint.blocks().getFirst();
@@ -104,7 +140,7 @@ public final class BuilderHouseGameTest {
                         wallet.snapshot().stream().filter(stack -> !stack.isEmpty()).toList(),
                         blueprint.blocks().stream().filter(b -> !level.getBlockState(b.position()).equals(b.state())).toList());
             }
-            h.assertTrue(progress==blueprint.blocks().size(),"Unfinished house at step "+lastStep[0]);
+            h.assertTrue(progress==blueprint.blocks().size(),"Unfinished house at step "+lastStep[0]+"; "+deadlineEvidence[0]);
             for (var b : blueprint.blocks()) {
                 var actual = level.getBlockState(b.position());
                 // Villagers can open an installed door and occupy a finished bed.

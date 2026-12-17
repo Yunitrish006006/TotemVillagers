@@ -6,14 +6,18 @@ import net.minecraft.world.level.levelgen.NoiseBasedChunkGenerator;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
-import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 @Mixin(NoiseBasedChunkGenerator.class)
 abstract class NaturalStoneSurfaceMixin {
-    @Inject(method = "buildSurface", at = @At("RETURN"))
-    private void totemVillagers$recordRock(ChunkAccess chunk, net.minecraft.world.level.levelgen.NoiseChunk noise,
-            net.minecraft.world.level.levelgen.RandomState random, net.minecraft.world.level.biome.BiomeManager biomes,
-            java.util.Set<?> possibleBiomes, net.minecraft.world.level.levelgen.material.rule.MaterialRule rule, CallbackInfo ci) {
+    @Inject(method = "buildTerrain(Lnet/minecraft/world/level/chunk/ChunkAccess;Lnet/minecraft/world/level/levelgen/blending/Blender;Lnet/minecraft/world/level/levelgen/RandomState;Lnet/minecraft/world/level/StructureManager;Lnet/minecraft/server/level/WorldGenRegion;Ljava/util/Set;Lnet/minecraft/world/level/levelgen/NoiseSettings;)Lnet/minecraft/world/level/chunk/ChunkAccess;", at = @At("RETURN"))
+    private void totemVillagers$recordRock(ChunkAccess chunk,
+            net.minecraft.world.level.levelgen.blending.Blender blender,
+            net.minecraft.world.level.levelgen.RandomState random,
+            net.minecraft.world.level.StructureManager structures,
+            net.minecraft.server.level.WorldGenRegion region,
+            java.util.Set<?> possibleBiomes,
+            net.minecraft.world.level.levelgen.NoiseSettings settings,
+            org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable<ChunkAccess> cir) {
         NaturalStoneFaces.recordSurface(chunk);
     }
 }

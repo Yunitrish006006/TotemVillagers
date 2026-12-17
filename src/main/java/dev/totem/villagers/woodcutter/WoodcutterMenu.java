@@ -62,13 +62,13 @@ public final class WoodcutterMenu extends AbstractContainerMenu {
         addDataSlot(recipeCount);
         addDataSlot(requiredInputCount);
 
-        addSlot(new Slot(input, 0, 20, 33) {
+        addSlot(new Slot(input, 0, 20, 33, Slot.Section.INPUT) {
             @Override
             public boolean mayPlace(ItemStack stack) {
                 return WoodcutterRecipes.acceptsInput(stack);
             }
         });
-        addSlot(new Slot(result, 0, 143, 33) {
+        addSlot(new Slot(result, 0, 143, 33, Slot.Section.RESULT) {
             @Override
             public boolean mayPlace(ItemStack stack) {
                 return false;

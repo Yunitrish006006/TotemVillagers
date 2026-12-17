@@ -359,7 +359,7 @@ public final class VillagerTradeCatalogClientGameTest implements FabricClientGam
         }
 
         @Override
-        public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float tickDelta) {
+        public void extractRenderState(GuiGraphicsExtractor graphics) {
             graphics.fill(0, 0, width, height, 0xFF2A241D);
             graphics.fill(6, 6, width - 6, height - 6, 0xFFC6B58E);
             graphics.fill(9, 9, width - 9, HEADER_HEIGHT, 0xFF3B3026);

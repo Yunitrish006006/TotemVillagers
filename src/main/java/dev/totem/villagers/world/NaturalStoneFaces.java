@@ -130,7 +130,7 @@ public final class NaturalStoneFaces {
         if (chunk == null || !((AttachmentTarget)chunk).getAttachedOrElse(ROCK, List.of()).contains(pos)
                 || WorkerAssignmentSavedData.forServer(level.getServer()).overlapsOtherZone(zone, pos)
                 || ProductionParcel.get(level.getServer()).heldByAnother(level, pos, worker)
-                || level.structureManager().getStructureWithPieceAt(pos, holder -> true).isValid()) return false;
+                || level.structureManager().getStructureWithPieceAt(pos, holder -> true) != null) return false;
         for (var direction : Direction.Plane.HORIZONTAL) {
             var side = pos.relative(direction);
             if (!level.isLoaded(side)) return false;

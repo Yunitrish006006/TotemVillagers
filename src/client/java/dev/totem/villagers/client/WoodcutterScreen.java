@@ -40,10 +40,10 @@ public final class WoodcutterScreen extends AbstractContainerScreen<WoodcutterMe
     }
 
     @Override
-    public void extractContents(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float tickDelta) {
+    public void extractContents(GuiGraphicsExtractor graphics) {
         drawBackground(graphics);
-        super.extractContents(graphics, mouseX, mouseY, tickDelta);
-        drawSelector(graphics, mouseX, mouseY);
+        super.extractContents(graphics);
+        drawSelector(graphics, graphics.mouseX(), graphics.mouseY());
     }
 
     @Override

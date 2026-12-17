@@ -139,7 +139,7 @@ public final class VillageWorldgenBootstrapRuntime {
         GeneratedVillageSavedData villages = GeneratedVillageSavedData.forServer(level.getServer());
         level.structureManager().startsForStructure(chunk.getPos().x(), chunk.getPos().z(), structure -> isGeneratedVillageStructure(structures, structure))
                 .stream()
-                .filter(StructureStart::isValid)
+                .filter(start -> !start.getPieces().isEmpty())
                 .forEach(start -> villages.discover(fromStructure(level, structures, start)));
     }
 

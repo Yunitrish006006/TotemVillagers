@@ -11,6 +11,7 @@
     "main": ["dev.totem.villagers.gametest.HouseholdRestartProbe", "dev.totem.villagers.runtime.ResourceParcelRestartProbe", "dev.totem.villagers.gametest.HeadStatusTrackingServer"],
     "client": ["dev.totem.villagers.client.HeadStatusTrackingClient"],
     "fabric-gametest": [
+      "dev.totem.villagers.runtime.VillageBellScheduleGameTest",
       "dev.totem.villagers.trade.TradeKnowledgeGameTest",
       "dev.totem.villagers.runtime.VillagerDayGameTest",
       "dev.totem.villagers.runtime.VillageMeetingGameTest",
@@ -66,10 +67,10 @@
       "dev.totem.villagers.gametest.WorldEnablementGameTest"
     ],
     "fabric-client-gametest": [
+      "dev.totem.villagers.client.WoodcutterScreenClientGameTest",
       "dev.totem.villagers.client.VillageBellScheduleClientGameTest",
       "dev.totem.villagers.runtime.VillageBoardStandClientGameTest",
       "dev.totem.villagers.client.VillagerHeadStatusClientGameTest",
-      "dev.totem.villagers.client.WoodcutterObserverProviderClientGameTest",
       "dev.totem.villagers.client.TradeSnapshotClientGameTest",
       "dev.totem.villagers.client.VillagerTradeCatalogClientGameTest",
       "dev.totem.villagers.client.MinerHelmetClientGameTest",

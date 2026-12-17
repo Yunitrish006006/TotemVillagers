@@ -24,7 +24,7 @@ import java.util.List;
 
 /** Two-household settlement scenarios driven by server ticks, vanilla brains, growth and real inventories. */
 public final class RiverHouseholdGameTest {
-    @GameTest(environment = "totem:river_households", structure = "totem:river_households", maxTicks = 48000, padding = 20)
+    @GameTest(environment = "totem:river_households", structure = "totem:river_households", maxTicks = 96020, padding = 20)
     public void twoResidentsFishAgainAfterLosingTheirFirstRod(GameTestHelper h) {
         var level = h.getLevel();
         var origin = h.absolutePos(new BlockPos(1, 4, 1));
@@ -32,18 +32,70 @@ public final class RiverHouseholdGameTest {
         var settings = WorkBackedTradingSettingsSavedData.forServer(level.getServer());
         var previous = settings.settings().mode();
         settings.setMode(WorkBackedTradingMode.ENFORCED);
+        var cleaned = new java.util.concurrent.atomic.AtomicBoolean();
         Runnable cleanup = () -> {
+            if (!cleaned.compareAndSet(false, true)) return;
             settings.setMode(previous);
             residents.forEach(Villager::discard);
         };
         h.runBeforeTestEnd(cleanup);
         var inventories = VillagerWorkInventorySavedData.forServer(level.getServer());
         boolean[] lostRod = {false};
+        long[] lostAt = {-1};
         var stocked = new HashSet<java.util.UUID>();
+        var firstRod = new java.util.HashMap<java.util.UUID, Long>();
+        var firstWornRod = new java.util.HashMap<java.util.UUID, Long>();
+        var peakNutrition = new java.util.HashMap<java.util.UUID, Integer>();
+        var lastHome = new java.util.HashMap<java.util.UUID, java.util.Optional<net.minecraft.core.GlobalPos>>();
+        String[] rodLoss = {"none"};
+        // Allow the same bounded interval for initial crafting and for recovery. A late
+        // first rod otherwise leaves less than one full day/night cycle to recover.
+        h.runAfterDelay(48000, () -> {
+            if (!lostRod[0]) {
+                cleanup.run();
+                h.fail("Neither household crafted the first rod within 48000 ticks");
+            }
+        });
         h.succeedWhen(() -> {
             for (var resident : residents) {
                 var inventory = inventories.inventory(resident.getUUID());
-                if (!lostRod[0] && inventory.takeFirstMatchingItem("minecraft:fishing_rod", 1).isPresent()) lostRod[0] = true;
+                var snapshot = inventory.snapshot();
+                var id = resident.getUUID();
+                var home = resident.getBrain().getMemory(net.minecraft.world.entity.ai.memory.MemoryModuleType.HOME);
+                var previousHome = lastHome.put(id, home);
+                if (previousHome != null && !previousHome.equals(home)) {
+                    com.mojang.logging.LogUtils.getLogger().info("River household HOME changed tick={} id={} pos={} previous={} current={} beds={}",
+                            h.getTick(), id, resident.blockPosition().subtract(origin), previousHome, home,
+                            List.of(2, 9).stream().map(x -> {
+                                var foot = origin.offset(x, 0, 4);
+                                return "foot=" + level.getBlockState(foot) + " head=" + level.getBlockState(foot.north())
+                                        + " loaded=" + level.isLoaded(foot);
+                            }).toList());
+                }
+                if (h.getTick() % 4000 == 0) {
+                    com.mojang.logging.LogUtils.getLogger().info("River household progress tick={} id={} pos={} sleeping={} home={} stock={} work={} walk={}",
+                            h.getTick(), id, resident.blockPosition().subtract(origin), resident.isSleeping(), home,
+                            snapshot.stream().filter(s -> !s.isEmpty()).toList(),
+                            dev.totem.villagers.work.VillagerWorkSavedData.forServer(level.getServer()).get(id),
+                            resident.getBrain().getMemory(net.minecraft.world.entity.ai.memory.MemoryModuleType.WALK_TARGET));
+                }
+                if (snapshot.stream().anyMatch(s -> s.is(Items.FISHING_ROD))) firstRod.putIfAbsent(id, h.getTick());
+                if (snapshot.stream().anyMatch(s -> s.is(Items.FISHING_ROD) && s.getDamageValue() > 0)) firstWornRod.putIfAbsent(id, h.getTick());
+                int nutrition = snapshot.stream().mapToInt(s -> s.getCount() * VillagerNutrition.nutrition(s)).sum();
+                peakNutrition.merge(id, nutrition, Math::max);
+                if (!lostRod[0]) {
+                    var removed = inventory.takeFirstMatchingItem("minecraft:fishing_rod", 1);
+                    if (removed.isPresent()) {
+                        lostRod[0] = true;
+                        lostAt[0] = h.getTick();
+                        rodLoss[0] = "id=" + id + " tick=" + h.getTick() + " damage=" + removed.get().getDamageValue();
+                        h.runAfterDelay(48000, () -> {
+                            cleanup.run();
+                            h.fail("Households did not recover within 48000 ticks after rod loss: " + rodLoss[0]
+                                    + " stocked=" + stocked);
+                        });
+                    }
+                }
             }
             h.assertTrue(lostRod[0], "Neither household crafted the first rod");
             for (var resident : residents) {
@@ -55,10 +107,23 @@ public final class RiverHouseholdGameTest {
             for (var resident : residents) {
                 var inventory = inventories.inventory(resident.getUUID());
                 h.assertTrue(resident.isAlive() && VillagerNutrition.foodLevel(resident) > 8 && stocked.contains(resident.getUUID()),
-                        h.getTick() < 47990 ? "Waiting for both households" : "Unrecovered household at " + resident.blockPosition().subtract(origin)
+                        lostAt[0] < 0 || h.getTick() < lostAt[0] + 47990 ? "Waiting for both households" : "Unrecovered household at " + resident.blockPosition().subtract(origin)
                                 + " health=" + resident.getHealth() + " hunger=" + VillagerNutrition.foodLevel(resident)
                                 + " status=" + dev.totem.villagers.runtime.VillagerHeadStatus.current(resident)
-                                + " stock=" + inventory.snapshot().stream().filter(s -> !s.isEmpty()).toList());
+                                + " stock=" + inventory.snapshot().stream().filter(s -> !s.isEmpty()).toList()
+                                + " rodLoss=" + rodLoss[0] + " residents=" + residents.stream().map(v -> {
+                                    var snapshot = inventories.inventory(v.getUUID()).snapshot();
+                                    var home = v.getBrain().getMemory(net.minecraft.world.entity.ai.memory.MemoryModuleType.HOME);
+                                    long water = BlockPos.betweenClosedStream(origin.offset(-1, -1, 6), origin.offset(13, 0, 8))
+                                            .filter(level::isLoaded).filter(pos -> level.getBlockState(pos).is(Blocks.WATER)).count();
+                                    return "{id=" + v.getUUID() + " pos=" + v.blockPosition().subtract(origin)
+                                            + " home=" + home + " fixtureWater=" + water
+                                            + " walk=" + v.getBrain().getMemory(net.minecraft.world.entity.ai.memory.MemoryModuleType.WALK_TARGET)
+                                            + " work=" + dev.totem.villagers.work.VillagerWorkSavedData.forServer(level.getServer()).get(v.getUUID())
+                                            + " rodDamage=" + snapshot.stream().filter(s -> s.is(Items.FISHING_ROD)).map(ItemStack::getDamageValue).toList()
+                                            + " firstRod=" + firstRod.get(v.getUUID()) + " firstWorn=" + firstWornRod.get(v.getUUID())
+                                            + " peakNutrition=" + peakNutrition.get(v.getUUID()) + " stocked=" + stocked.contains(v.getUUID()) + "}";
+                                }).toList());
             }
             cleanup.run();
         });
@@ -80,11 +145,14 @@ public final class RiverHouseholdGameTest {
         var settings = WorkBackedTradingSettingsSavedData.forServer(level.getServer());
         var previous = settings.settings().mode();
         settings.setMode(WorkBackedTradingMode.ENFORCED);
+        var cleaned = new java.util.concurrent.atomic.AtomicBoolean();
         Runnable cleanup = () -> {
+            if (!cleaned.compareAndSet(false, true)) return;
             settings.setMode(previous);
             residents.forEach(Villager::discard);
-            witness.connection.disconnect(net.minecraft.network.chat.Component.literal("Settlement observation finished"));
+            level.getServer().getPlayerList().remove(witness);
         };
+        h.runBeforeTestEnd(cleanup);
         var firstBake = new java.util.LinkedHashMap<java.util.UUID, Long>();
         var firstPlant = new java.util.LinkedHashMap<java.util.UUID, Long>();
         var firstHarvest = new java.util.LinkedHashMap<java.util.UUID, Long>();

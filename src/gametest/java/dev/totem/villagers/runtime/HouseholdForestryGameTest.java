@@ -52,7 +52,8 @@ public final class HouseholdForestryGameTest {
         var manual = jobs.createZone("totem:builder", new WorkZone(UUID.randomUUID(), level.dimension().identifier().toString(), root, root));
         try {
             for (var resident : List.of(buyer, worker)) {
-                var bed = resident.blockPosition().south(4);
+                // The shared worktable lookup searches three blocks from home.
+                var bed = resident.blockPosition().south(3);
                 level.setBlock(bed, BuiltInRegistries.BLOCK.getValue(Identifier.parse("minecraft:red_bed")).defaultBlockState(), 2);
                 resident.getBrain().setMemory(MemoryModuleType.HOME, GlobalPos.of(level.dimension(), bed));
                 VillagerNutrition.setFoodLevel(resident, 20);
@@ -72,7 +73,13 @@ public final class HouseholdForestryGameTest {
                 StarterWheatField.work(level, worker, home.orElseThrow().pos(), accounts, stock);
             h.assertTrue(StarterWheatField.owns(level, worker, workerSoil.above()) && level.getBlockState(starterTree).isAir()
                     && dev.totem.villagers.world.FarmerWorldWorkAction.bestHoe(stock).isPresent(),
-                    "Second resident failed to cut wood, make a hoe and sow wheat");
+                    "Second resident failed to cut wood, make a hoe and sow wheat: owns="
+                            + StarterWheatField.owns(level, worker, workerSoil.above())
+                            + ", tree=" + level.getBlockState(starterTree)
+                            + ", soil=" + level.getBlockState(workerSoil)
+                            + ", crop=" + level.getBlockState(workerSoil.above())
+                            + ", claim=" + parcels.claim(worker.getUUID())
+                            + ", inventory=" + stock.snapshot().stream().filter(item -> !item.isEmpty()).toList());
             int householdLogs = stock.countMatchingItem(new ItemStack(Items.OAK_LOG));
             var station = GlobalPos.of(level.dimension(), buyer.blockPosition().west());
             level.setBlockAndUpdate(station.pos(), Blocks.COMPOSTER.defaultBlockState());

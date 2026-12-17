@@ -92,15 +92,19 @@ public final class WildResourceGameTest {
             var bed = worker.blockPosition().west(2);
             level.setBlock(bed, BuiltInRegistries.BLOCK.getValue(Identifier.parse("minecraft:red_bed")).defaultBlockState(), 2);
             worker.getBrain().setMemory(MemoryModuleType.HOME, GlobalPos.of(level.dimension(), bed));
-            queue.request(level, worker, List.of(order));
         }
+        queue.request(level, a, List.of(order));
         var stock = VillagerWorkInventorySavedData.forServer(level.getServer()).inventory(a.getUUID());
         stock.insertExact(new ItemStack(Items.IRON_AXE));
         stock.insertExact(new ItemStack(Items.MANGROVE_PROPAGULE));
-        h.succeedWhen(() -> {
+        var match = new WildResourceSearch.Match[1];
+        h.startSequence().thenWaitUntil(() -> {
             queue.tick(level);
-            var selected = queue.request(level, a, List.of(order));
-            h.assertTrue(selected != null && selected.pos().equals(base), "First worker must find the indexed mangrove");
+            match[0] = queue.request(level, a, List.of(order));
+            h.assertTrue(match[0] != null, "First worker must find the indexed mangrove");
+        }).thenExecute(() -> {
+            h.assertTrue(match[0].pos().equals(base), "First worker selected the wrong tree: " + match[0].pos());
+            queue.request(level, b, List.of(order));
             h.assertTrue(!queue.reserve(level, b, base), "Second worker must not take the claimed tree");
             h.assertTrue(new LumberjackWorldWorkAction().completeWild(level, a, NaturalWorkTrees.at(level,base), order, stock),
                     "Adjacent worker must harvest and replant");
@@ -111,6 +115,6 @@ public final class WildResourceGameTest {
             level.setBlockAndUpdate(base, wood);
             h.assertTrue(!NaturalWorkTrees.isPlanted(chunk,base) && NaturalWorkTrees.at(level,base) == null,
                     "Replacing the sapling with a player log must not create a work target");
-        });
+        }).thenSucceed();
     }
 }

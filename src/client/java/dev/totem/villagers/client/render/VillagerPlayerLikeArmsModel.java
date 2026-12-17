@@ -84,7 +84,7 @@ final class VillagerPlayerLikeArmsModel extends EntityModel<VillagerRenderState>
             other.yRot = headY - side * 0.48F;
             other.zRot = -side * 0.12F;
         } else if (animation == ItemUseAnimation.CROSSBOW) {
-            float charge = Mth.clamp(useTicks / extra.totemVillagers$useDuration(), 0.0F, 1.0F);
+            float charge = Math.clamp(useTicks / extra.totemVillagers$useDuration(), 0.0F, 1.0F);
             used.xRot = -1.25F;
             used.yRot = side * (0.75F - charge * 0.45F);
             other.xRot = -1.45F;
@@ -93,10 +93,10 @@ final class VillagerPlayerLikeArmsModel extends EntityModel<VillagerRenderState>
             used.xRot = headX - Mth.PI;
             used.yRot = headY;
         } else if (animation == ItemUseAnimation.SPYGLASS) {
-            used.xRot = Mth.clamp(headX - 1.92F, -2.4F, 3.3F);
+            used.xRot = Math.clamp(headX - 1.92F, -2.4F, 3.3F);
             used.yRot = headY + side * 0.26F;
         } else if (animation == ItemUseAnimation.TOOT_HORN) {
-            used.xRot = Mth.clamp(headX, -1.2F, 1.2F) - 1.48F;
+            used.xRot = Math.clamp(headX, -1.2F, 1.2F) - 1.48F;
             used.yRot = headY + side * 0.52F;
         } else if (animation == ItemUseAnimation.BRUSH) {
             used.xRot = -0.85F + Mth.sin(useTicks * 0.6F) * 0.25F;

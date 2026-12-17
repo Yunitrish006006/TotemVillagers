@@ -5,6 +5,7 @@ import dev.totem.villagers.client.TradeSnapshotClient;
 import dev.totem.villagers.network.TradeSnapshotPayload;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.components.ScrollableLayout;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.client.gui.screens.inventory.MerchantScreen;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -31,32 +32,45 @@ abstract class MerchantScreenTradeSnapshotMixin extends AbstractContainerScreen<
     private static final int SLOT_SIZE = 18;
 
     @Shadow
-    private int shopItem;
-
-    @Shadow private int scrollOff;
-    public int selectedTrade() { return shopItem; }
-    public int scrollOffset() { return scrollOff; }
+    private int selectedOfferIndex;
+    @Shadow private ScrollableLayout tradeArea;
+    private int pendingScroll = -1;
+    public int selectedTrade() { return selectedOfferIndex; }
+    public int scrollOffset() { return tradeArea == null ? Math.max(0, pendingScroll) : (int) (tradeArea.getScrollAmount() / 20); }
     public boolean detailsOpen() { return detailsOpen; }
-    public void setTradeView(int selected, int scroll, boolean details) { shopItem = selected; scrollOff = scroll; detailsOpen = details; }
+    public void setTradeView(int selected, int scroll, boolean details) {
+        selectedOfferIndex = Math.max(0, Math.min(selected, Math.max(0, getMenu().getOffers().size() - 1)));
+        pendingScroll = Math.max(0, Math.min(scroll, 64));
+        detailsOpen = details;
+        applyPendingScroll();
+    }
+
+    private void applyPendingScroll() {
+        if (pendingScroll >= 0 && tradeArea != null) {
+            tradeArea.setScrollAmount(pendingScroll * 20.0);
+            pendingScroll = -1;
+        }
+    }
 
     private MerchantScreenTradeSnapshotMixin() {
         super(null, null, null);
     }
 
     @Inject(method = "extractContents", at = @At("HEAD"), cancellable = true)
-    private void renderDetailsPage(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick, CallbackInfo callback) {
+    private void renderDetailsPage(GuiGraphicsExtractor graphics, CallbackInfo callback) {
+        applyPendingScroll();
         var snapshot = TradeSnapshotClient.snapshot(getMenu().containerId);
         if (!detailsOpen || snapshot.isEmpty()) return;
         callback.cancel();
         graphics.fill(leftPos, topPos, leftPos + imageWidth, topPos + imageHeight, 0xFF383838);
         graphics.fill(leftPos + 2, topPos + 2, leftPos + imageWidth - 2, topPos + imageHeight - 2, 0xFF242424);
         drawTab(graphics);
-        drawPersonalInventory(graphics, snapshot.get(), mouseX, mouseY);
-        TradeSnapshotClient.selectedOffer(getMenu().containerId, shopItem).ifPresent(offer -> drawWorkSummary(graphics, offer));
+        drawPersonalInventory(graphics, snapshot.get(), graphics.mouseX(), graphics.mouseY());
+        TradeSnapshotClient.selectedOffer(getMenu().containerId, selectedOfferIndex).ifPresent(offer -> drawWorkSummary(graphics, offer));
     }
 
     @Inject(method = "extractContents", at = @At("TAIL"))
-    private void renderInfoTab(GuiGraphicsExtractor graphics, int x, int y, float partialTick, CallbackInfo callback) {
+    private void renderInfoTab(GuiGraphicsExtractor graphics, CallbackInfo callback) {
         if (!detailsOpen && TradeSnapshotClient.snapshot(getMenu().containerId).isPresent()) drawTab(graphics);
     }
 
@@ -77,15 +91,21 @@ abstract class MerchantScreenTradeSnapshotMixin extends AbstractContainerScreen<
         } else if (detailsOpen) callback.setReturnValue(true);
     }
 
-    @Inject(method = {"mouseReleased", "mouseDragged", "mouseScrolled"}, at = @At("HEAD"), cancellable = true)
-    private void ignoreDetailsInput(org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable<Boolean> callback) {
-        if (detailsOpen) callback.setReturnValue(true);
+    @Override public boolean mouseReleased(net.minecraft.client.input.MouseButtonEvent event) {
+        return detailsOpen || super.mouseReleased(event);
     }
-
-    @Override public boolean keyPressed(net.minecraft.client.input.KeyEvent event) {
-        if (!detailsOpen) return super.keyPressed(event);
+    @Override public boolean mouseDragged(net.minecraft.client.input.MouseButtonEvent event, double x, double y) {
+        return detailsOpen || super.mouseDragged(event, x, y);
+    }
+    @Override public boolean mouseScrolled(double x, double y, double horizontal, double vertical) {
+        return detailsOpen || super.mouseScrolled(x, y, horizontal, vertical);
+    }
+    @Inject(method = "keyPressed", at = @At("HEAD"), cancellable = true)
+    private void ignoreDetailsKey(net.minecraft.client.input.KeyEvent event,
+                                  org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable<Boolean> callback) {
+        if (!detailsOpen) return;
         if (event.key() == 256) detailsOpen = false;
-        return true;
+        callback.setReturnValue(true);
     }
 
     private int paragraph(GuiGraphicsExtractor graphics, Component text, int x, int y, int colour) {
