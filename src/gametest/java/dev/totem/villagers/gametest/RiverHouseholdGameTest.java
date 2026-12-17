@@ -43,12 +43,24 @@ public final class RiverHouseholdGameTest {
         var firstRod = new java.util.HashMap<java.util.UUID, Long>();
         var firstWornRod = new java.util.HashMap<java.util.UUID, Long>();
         var peakNutrition = new java.util.HashMap<java.util.UUID, Integer>();
+        var lastHome = new java.util.HashMap<java.util.UUID, java.util.Optional<net.minecraft.core.GlobalPos>>();
         String[] rodLoss = {"none"};
         h.succeedWhen(() -> {
             for (var resident : residents) {
                 var inventory = inventories.inventory(resident.getUUID());
                 var snapshot = inventory.snapshot();
                 var id = resident.getUUID();
+                var home = resident.getBrain().getMemory(net.minecraft.world.entity.ai.memory.MemoryModuleType.HOME);
+                var previousHome = lastHome.put(id, home);
+                if (previousHome != null && !previousHome.equals(home)) {
+                    com.mojang.logging.LogUtils.getLogger().info("River household HOME changed tick={} id={} pos={} previous={} current={} beds={}",
+                            h.getTick(), id, resident.blockPosition().subtract(origin), previousHome, home,
+                            List.of(2, 9).stream().map(x -> {
+                                var foot = origin.offset(x, 0, 4);
+                                return "foot=" + level.getBlockState(foot) + " head=" + level.getBlockState(foot.north())
+                                        + " loaded=" + level.isLoaded(foot);
+                            }).toList());
+                }
                 if (snapshot.stream().anyMatch(s -> s.is(Items.FISHING_ROD))) firstRod.putIfAbsent(id, h.getTick());
                 if (snapshot.stream().anyMatch(s -> s.is(Items.FISHING_ROD) && s.getDamageValue() > 0)) firstWornRod.putIfAbsent(id, h.getTick());
                 int nutrition = snapshot.stream().mapToInt(s -> s.getCount() * VillagerNutrition.nutrition(s)).sum();
