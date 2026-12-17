@@ -25,8 +25,11 @@ public final class HeadStatusTrackingServer implements ModInitializer {
     public void onInitialize() {
         if (!Boolean.getBoolean("totem.villagers.trackingTest")) return;
         CommandRegistrationCallback.EVENT.register((dispatcher, access, environment) ->
-                dispatcher.register(Commands.literal("supply_tracking_fixture").requires(source -> source.getEntity() == null)
+                dispatcher.register(Commands.literal("supply_tracking_fixture")
+                        .requires(Commands.hasPermission(new net.minecraft.server.permissions.PermissionCheck.Require(
+                                net.minecraft.server.permissions.Permissions.COMMANDS_ADMIN)))
                         .executes(context -> {
+                            if (context.getSource().getEntity() != null || worker == null) return 0;
                             var inventory = VillagerWorkInventorySavedData.forServer(context.getSource().getServer()).inventory(worker.getUUID());
                             return inventory.insertExact(new ItemStack(Items.GLOWSTONE_DUST, 48)) ? 1 : 0;
                         })));
