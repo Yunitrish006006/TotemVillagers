@@ -21,6 +21,7 @@ import net.minecraft.world.level.block.Blocks;
 
 public final class HeadStatusTrackingServer implements ModInitializer {
     private Villager worker;
+    private boolean materialReady;
     @Override
     public void onInitialize() {
         if (!Boolean.getBoolean("totem.villagers.trackingTest")) return;
@@ -47,6 +48,9 @@ public final class HeadStatusTrackingServer implements ModInitializer {
             worker.setVillagerData(worker.getVillagerData().withProfession(BuiltInRegistries.VILLAGER_PROFESSION.wrapAsHolder(
                     BuiltInRegistries.VILLAGER_PROFESSION.getValue(Identifier.parse("minecraft:cleric")))));
             worker.getBrain().setMemory(MemoryModuleType.JOB_SITE, GlobalPos.of(level.dimension(), stand));
+            worker.getBrain().setActiveActivityIfPossible(net.minecraft.world.entity.schedule.Activity.WORK);
+            if (!worker.getBrain().isActive(net.minecraft.world.entity.schedule.Activity.WORK))
+                throw new IllegalStateException("Tracking fixture could not start its work activity");
             level.addFreshEntity(worker);
             VillagerNutrition.setFoodLevel(worker, 20);
             var inventory = VillagerWorkInventorySavedData.forServer(server).inventory(worker.getUUID());
@@ -55,13 +59,22 @@ public final class HeadStatusTrackingServer implements ModInitializer {
             com.mojang.logging.LogUtils.getLogger().info("Tracking fixture ready");
         });
         net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents.END_SERVER_TICK.register(server -> {
-            if (worker == null || server.overworld().getGameTime() % 200 != 0) return;
+            if (worker == null) return;
             var level = server.overworld();
+            var display = dev.totem.villagers.runtime.VillagerHeadStatus.display(worker);
+            if (!materialReady && display != null && display.kind() == dev.totem.villagers.runtime.VillagerHeadStatus.Kind.MATERIAL
+                    && !level.getGameRules().get(net.minecraft.world.level.gamerules.GameRules.ADVANCE_TIME)
+                    && level.environmentAttributes().getValue(net.minecraft.world.attribute.EnvironmentAttributes.VILLAGER_ACTIVITY,
+                            worker.position()) == net.minecraft.world.entity.schedule.Activity.WORK) {
+                materialReady = true;
+                com.mojang.logging.LogUtils.getLogger().info("Tracking fixture material ready");
+            }
+            if (level.getGameTime() % 200 != 0) return;
             var stock = VillagerWorkInventorySavedData.forServer(server).inventory(worker.getUUID());
             com.mojang.logging.LogUtils.getLogger().info("Tracking server diagnostic time={} pos={} alive={} sleeping={} job={} status={} stock={}",
                     level.getGameTime(), worker.blockPosition(), worker.isAlive(), worker.isSleeping(),
                     worker.getBrain().getMemory(MemoryModuleType.JOB_SITE),
-                    dev.totem.villagers.runtime.VillagerHeadStatus.display(worker),
+                    display,
                     stock.snapshot().stream().filter(s -> !s.isEmpty()).toList());
         });
     }

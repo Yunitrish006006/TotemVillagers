@@ -87,6 +87,25 @@ public final class BuilderHouseGameTest {
                 receipts[0] = balance;
             }
             var progress = sites.getByBuilder(builder.getUUID()).orElse(site).nextBlockIndex();
+            if (h.getTick() % 2000 == 0 && progress < 2) {
+                var target = order.blocks().get(progress).position();
+                org.slf4j.LoggerFactory.getLogger("BuilderHouse").info(
+                        "Builder progress tick={} step={} buyerPos={} supplierPos={} buyerHome={} supplierHome={} "
+                                + "buyerRest={} supplierRest={} supplierAvailable={} activity={} targetLoaded={} targetState={} "
+                                + "targetAllowed={} buyerTicking={} supplierTicking={} buyerPath={}",
+                        h.getTick(), progress, builder.blockPosition().subtract(anchor), supplier.blockPosition().subtract(anchor),
+                        builder.getBrain().getMemory(net.minecraft.world.entity.ai.memory.MemoryModuleType.HOME),
+                        supplier.getBrain().getMemory(net.minecraft.world.entity.ai.memory.MemoryModuleType.HOME),
+                        builder.getBrain().isActive(net.minecraft.world.entity.schedule.Activity.REST),
+                        supplier.getBrain().isActive(net.minecraft.world.entity.schedule.Activity.REST),
+                        VillageWorkshopApprenticeship.available(level, supplier),
+                        level.environmentAttributes().getValue(net.minecraft.world.attribute.EnvironmentAttributes.VILLAGER_ACTIVITY, builder.position()),
+                        level.isLoaded(target), level.getBlockState(target),
+                        dev.totem.villagers.world.WorldWorkPermissions.mayWork(level, builder, target),
+                        level.areEntitiesActuallyLoadedAndTicking(new net.minecraft.world.level.ChunkPos(builder.blockPosition().getX() >> 4, builder.blockPosition().getZ() >> 4)),
+                        level.areEntitiesActuallyLoadedAndTicking(new net.minecraft.world.level.ChunkPos(supplier.blockPosition().getX() >> 4, supplier.blockPosition().getZ() >> 4)),
+                        builder.getNavigation().getPath());
+            }
             if (!removed[0] && progress >= 20) {
                 // A resident removes one completed foundation log and returns it for the final repair.
                 var first = blueprint.blocks().getFirst();

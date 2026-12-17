@@ -42,7 +42,7 @@ loom.runs {
 
 // Export Loom's exact test runtimes for the dedicated server and two independent rendering clients.
 tasks.register('prepareHeadStatusTracking') {
-    dependsOn 'gametestClasses', 'configureClientLaunch'
+    dependsOn 'gametestClasses', 'configureClientLaunch', 'normalizeFabricApiTweakersForNamedDevRuntime'
     doLast {
         def directory = layout.buildDirectory.dir('head-status-tracking').get().asFile
         directory.mkdirs()
