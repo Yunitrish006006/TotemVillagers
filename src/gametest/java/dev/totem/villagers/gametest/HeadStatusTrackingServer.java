@@ -54,5 +54,15 @@ public final class HeadStatusTrackingServer implements ModInitializer {
             WorkBackedTradingSettingsSavedData.forServer(server).setMode(WorkBackedTradingMode.ENFORCED);
             com.mojang.logging.LogUtils.getLogger().info("Tracking fixture ready");
         });
+        net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents.END_SERVER_TICK.register(server -> {
+            if (worker == null || server.overworld().getGameTime() % 200 != 0) return;
+            var level = server.overworld();
+            var stock = VillagerWorkInventorySavedData.forServer(server).inventory(worker.getUUID());
+            com.mojang.logging.LogUtils.getLogger().info("Tracking server diagnostic time={} pos={} alive={} sleeping={} job={} status={} stock={}",
+                    level.getGameTime(), worker.blockPosition(), worker.isAlive(), worker.isSleeping(),
+                    worker.getBrain().getMemory(MemoryModuleType.JOB_SITE),
+                    dev.totem.villagers.runtime.VillagerHeadStatus.display(worker),
+                    stock.snapshot().stream().filter(s -> !s.isEmpty()).toList());
+        });
     }
 }
