@@ -53,7 +53,17 @@ public final class BuilderHouseGameTest {
         var order = site.inConstructionOrder(blueprint);
         sites.registerOrReplace(site,owner);
         settings.setMode(WorkBackedTradingMode.ENFORCED);
+        String[] deadlineEvidence = {"not captured"};
         h.runBeforeTestEnd(() -> {
+            int next = sites.getByBuilder(builder.getUUID()).map(BuilderSite::nextBlockIndex).orElse(-1);
+            deadlineEvidence[0] = "step=" + next + " target="
+                    + (next >= 0 && next < order.blocks().size() ? order.blocks().get(next) : "none")
+                    + " position=" + builder.blockPosition().subtract(anchor) + " alive=" + builder.isAlive()
+                    + " sleeping=" + builder.isSleeping() + " food=" + dev.totem.villagers.needs.VillagerNutrition.foodLevel(builder)
+                    + " walk=" + builder.getBrain().getMemory(net.minecraft.world.entity.ai.memory.MemoryModuleType.WALK_TARGET)
+                    + " status=" + VillagerHeadStatus.current(builder) + " mode=" + settings.settings().mode()
+                    + " wallet=" + wallet.snapshot().stream().filter(s -> !s.isEmpty()).toList()
+                    + " supplier=" + stock.snapshot().stream().filter(s -> !s.isEmpty()).toList();
             sites.removeByBuilder(builder.getUUID(),owner);
             assignments.removeZone(work.id());
             assignments.removeZone(mine.id());
@@ -104,7 +114,7 @@ public final class BuilderHouseGameTest {
                         wallet.snapshot().stream().filter(stack -> !stack.isEmpty()).toList(),
                         blueprint.blocks().stream().filter(b -> !level.getBlockState(b.position()).equals(b.state())).toList());
             }
-            h.assertTrue(progress==blueprint.blocks().size(),"Unfinished house at step "+lastStep[0]);
+            h.assertTrue(progress==blueprint.blocks().size(),"Unfinished house at step "+lastStep[0]+"; "+deadlineEvidence[0]);
             for (var b : blueprint.blocks()) {
                 var actual = level.getBlockState(b.position());
                 // Villagers can open an installed door and occupy a finished bed.
