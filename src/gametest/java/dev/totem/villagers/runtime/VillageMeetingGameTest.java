@@ -133,10 +133,13 @@ public class VillageMeetingGameTest {
     @SuppressWarnings("unchecked")
     public void noticeSignPaysOnceForAnUnmatchedMeetingRequest(GameTestHelper h) {
         var level = h.getLevel();
+        var settings = dev.totem.villagers.config.WorkBackedTradingSettingsSavedData.forServer(level.getServer());
+        var previousMode = settings.settings().mode();
         var type = (EntityType<Villager>)BuiltInRegistries.ENTITY_TYPE.getValue(Identifier.parse("minecraft:villager"));
         var buyer = h.spawnWithNoFreeWill(type, new BlockPos(3, 3, 3));
         net.minecraft.server.level.ServerPlayer player = null;
         try {
+            settings.setMode(dev.totem.villagers.config.WorkBackedTradingMode.ENFORCED);
             var bell = buyer.blockPosition().north();
             var board = bell.east();
             level.setBlockAndUpdate(bell, Blocks.BELL.defaultBlockState());
@@ -158,6 +161,7 @@ public class VillageMeetingGameTest {
             var bread = new ItemStack(Items.BREAD);
             stock.insertExact(emerald.copyWithCount(2));
             VillageMeeting.resolve(level, List.of(buyer), accounts, Map.of(buyer.getUUID(), Optional.empty()));
+            h.assertTrue(VillageNoticeBoard.notice(buyer) != null, "Meeting did not create a notice");
             player = h.makeMockServerPlayerInLevel();
             var hand = net.minecraft.world.InteractionHand.MAIN_HAND;
             player.setItemInHand(hand, bread.copyWithCount(12));
@@ -174,9 +178,14 @@ public class VillageMeetingGameTest {
             use.interact(player, level, hand, hit);
             h.assertTrue(player.getMainHandItem().getCount() == 7 && stock.countMatchingItem(bread) == 5
                     && stock.countMatchingItem(emerald) == 1 && player.getInventory().countItem(Items.EMERALD) == 1,
-                    "Board failed to settle exactly once");
+                    "Board failed to settle exactly once: hand=" + player.getMainHandItem().getCount()
+                            + " buyerBread=" + stock.countMatchingItem(bread)
+                            + " buyerEmerald=" + stock.countMatchingItem(emerald)
+                            + " playerEmerald=" + player.getInventory().countItem(Items.EMERALD)
+                            + " mode=" + settings.settings().mode() + " notice=" + VillageNoticeBoard.notice(buyer));
             h.succeed();
         } finally {
+            settings.setMode(previousMode);
             if (player != null) level.getServer().getPlayerList().remove(player);
             buyer.discard();
         }
