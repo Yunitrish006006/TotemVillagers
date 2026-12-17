@@ -61,6 +61,13 @@ public final class RiverHouseholdGameTest {
                                         + " loaded=" + level.isLoaded(foot);
                             }).toList());
                 }
+                if (h.getTick() % 4000 == 0) {
+                    com.mojang.logging.LogUtils.getLogger().info("River household progress tick={} id={} pos={} sleeping={} home={} stock={} work={} walk={}",
+                            h.getTick(), id, resident.blockPosition().subtract(origin), resident.isSleeping(), home,
+                            snapshot.stream().filter(s -> !s.isEmpty()).toList(),
+                            dev.totem.villagers.work.VillagerWorkSavedData.forServer(level.getServer()).get(id),
+                            resident.getBrain().getMemory(net.minecraft.world.entity.ai.memory.MemoryModuleType.WALK_TARGET));
+                }
                 if (snapshot.stream().anyMatch(s -> s.is(Items.FISHING_ROD))) firstRod.putIfAbsent(id, h.getTick());
                 if (snapshot.stream().anyMatch(s -> s.is(Items.FISHING_ROD) && s.getDamageValue() > 0)) firstWornRod.putIfAbsent(id, h.getTick());
                 int nutrition = snapshot.stream().mapToInt(s -> s.getCount() * VillagerNutrition.nutrition(s)).sum();
