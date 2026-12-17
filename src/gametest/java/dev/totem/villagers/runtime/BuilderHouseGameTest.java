@@ -32,6 +32,13 @@ public final class BuilderHouseGameTest {
         h.assertTrue(blueprint.blocks().stream().allMatch(b -> level.getBlockState(b.position()).isAir()),"Occupied starting footprint");
         var builder = BuilderSettlementGameTest.resident(h,"totem:builder",anchor.west(),anchor.offset(-5,0,4),false);
         var supplier = BuilderSettlementGameTest.resident(h,"totem:miner",anchor.west(10),anchor.offset(-12,0,4));
+        // The stationary supplier has no AI to advance a randomly initialized REST activity.
+        supplier.getBrain().setActiveActivityIfPossible(net.minecraft.world.entity.schedule.Activity.IDLE);
+        if (!supplier.getBrain().isActive(net.minecraft.world.entity.schedule.Activity.IDLE)) {
+            builder.discard();
+            supplier.discard();
+            h.fail("Stationary supplier could not enter its neutral activity");
+        }
         var work = assignments.createZone("totem:builder",BuilderSettlementGameTest.zone(owner,dim,anchor,anchor.offset(8,8,8)));
         var mine = assignments.createZone("totem:miner",BuilderSettlementGameTest.zone(owner,dim,anchor.west(12),anchor.west(9).above()));
         assignments.putAssignment(new WorkerAssignment(builder.getUUID(),"totem:builder",Optional.of(work.id()),Optional.empty()));
