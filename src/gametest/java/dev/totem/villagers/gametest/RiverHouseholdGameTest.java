@@ -24,7 +24,7 @@ import java.util.List;
 
 /** Two-household settlement scenarios driven by server ticks, vanilla brains, growth and real inventories. */
 public final class RiverHouseholdGameTest {
-    @GameTest(environment = "totem:river_households", structure = "totem:river_households", maxTicks = 48000, padding = 20)
+    @GameTest(environment = "totem:river_households", structure = "totem:river_households", maxTicks = 96020, padding = 20)
     public void twoResidentsFishAgainAfterLosingTheirFirstRod(GameTestHelper h) {
         var level = h.getLevel();
         var origin = h.absolutePos(new BlockPos(1, 4, 1));
@@ -32,19 +32,30 @@ public final class RiverHouseholdGameTest {
         var settings = WorkBackedTradingSettingsSavedData.forServer(level.getServer());
         var previous = settings.settings().mode();
         settings.setMode(WorkBackedTradingMode.ENFORCED);
+        var cleaned = new java.util.concurrent.atomic.AtomicBoolean();
         Runnable cleanup = () -> {
+            if (!cleaned.compareAndSet(false, true)) return;
             settings.setMode(previous);
             residents.forEach(Villager::discard);
         };
         h.runBeforeTestEnd(cleanup);
         var inventories = VillagerWorkInventorySavedData.forServer(level.getServer());
         boolean[] lostRod = {false};
+        long[] lostAt = {-1};
         var stocked = new HashSet<java.util.UUID>();
         var firstRod = new java.util.HashMap<java.util.UUID, Long>();
         var firstWornRod = new java.util.HashMap<java.util.UUID, Long>();
         var peakNutrition = new java.util.HashMap<java.util.UUID, Integer>();
         var lastHome = new java.util.HashMap<java.util.UUID, java.util.Optional<net.minecraft.core.GlobalPos>>();
         String[] rodLoss = {"none"};
+        // Allow the same bounded interval for initial crafting and for recovery. A late
+        // first rod otherwise leaves less than one full day/night cycle to recover.
+        h.runAfterDelay(48000, () -> {
+            if (!lostRod[0]) {
+                cleanup.run();
+                h.fail("Neither household crafted the first rod within 48000 ticks");
+            }
+        });
         h.succeedWhen(() -> {
             for (var resident : residents) {
                 var inventory = inventories.inventory(resident.getUUID());
@@ -76,7 +87,13 @@ public final class RiverHouseholdGameTest {
                     var removed = inventory.takeFirstMatchingItem("minecraft:fishing_rod", 1);
                     if (removed.isPresent()) {
                         lostRod[0] = true;
+                        lostAt[0] = h.getTick();
                         rodLoss[0] = "id=" + id + " tick=" + h.getTick() + " damage=" + removed.get().getDamageValue();
+                        h.runAfterDelay(48000, () -> {
+                            cleanup.run();
+                            h.fail("Households did not recover within 48000 ticks after rod loss: " + rodLoss[0]
+                                    + " stocked=" + stocked);
+                        });
                     }
                 }
             }
@@ -90,7 +107,7 @@ public final class RiverHouseholdGameTest {
             for (var resident : residents) {
                 var inventory = inventories.inventory(resident.getUUID());
                 h.assertTrue(resident.isAlive() && VillagerNutrition.foodLevel(resident) > 8 && stocked.contains(resident.getUUID()),
-                        h.getTick() < 47990 ? "Waiting for both households" : "Unrecovered household at " + resident.blockPosition().subtract(origin)
+                        lostAt[0] < 0 || h.getTick() < lostAt[0] + 47990 ? "Waiting for both households" : "Unrecovered household at " + resident.blockPosition().subtract(origin)
                                 + " health=" + resident.getHealth() + " hunger=" + VillagerNutrition.foodLevel(resident)
                                 + " status=" + dev.totem.villagers.runtime.VillagerHeadStatus.current(resident)
                                 + " stock=" + inventory.snapshot().stream().filter(s -> !s.isEmpty()).toList()
