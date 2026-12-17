@@ -116,7 +116,7 @@ public final class ResourceParcelRestartProbe implements ModInitializer {
             for (var p : faces) {
                 if ((p.getX() & 15) >= 3 && (p.getX() & 15) <= 12 && (p.getZ() & 15) >= 3 && (p.getZ() & 15) <= 12
                         && level.getBlockState(p.above()).isAir() && level.canSeeSky(p.above())
-                        && !level.structureManager().getStructureWithPieceAt(p,h -> true).isValid()) return p;
+                        && level.structureManager().getStructureWithPieceAt(p,h -> true) == null) return p;
             }
         }
         throw new IllegalStateException("No recorded stony terrain in seeded world");

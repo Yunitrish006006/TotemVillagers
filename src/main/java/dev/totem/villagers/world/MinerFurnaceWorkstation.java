@@ -130,7 +130,7 @@ public final class MinerFurnaceWorkstation {
         if (zone.naturalQuarry()) {
             var station = new BlockPos(zone.minimum().x() + 2, zone.minimum().y() + 1, zone.minimum().z() + 2);
             if (!privateStationAvailable(level, miner, zone, station) || claimedByAnotherMiner(level, miner, station)
-                    || level.structureManager().getStructureWithPieceAt(station, holder -> true).isValid()
+                    || level.structureManager().getStructureWithPieceAt(station, holder -> true) != null
                     || !WorldWorkNavigation.canReach(level, miner, station)) return Optional.empty();
             return Optional.of(station);
         }

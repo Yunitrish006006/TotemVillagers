@@ -63,7 +63,7 @@ public final class VillageUtilityPoolElement extends StructurePoolElement {
     private final CompoundTag defaultJigsawNbt;
 
     private VillageUtilityPoolElement(Facility facility, StructureTemplatePool.Projection projection) {
-        super(projection);
+        super(projection, java.util.Optional.empty());
         this.facility = facility;
         this.defaultJigsawNbt = defaultJigsawNbt();
     }

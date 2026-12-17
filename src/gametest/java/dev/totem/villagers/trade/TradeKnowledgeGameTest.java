@@ -27,6 +27,7 @@ public final class TradeKnowledgeGameTest {
         var neighbour = h.spawnWithNoFreeWill(type, new BlockPos(5, 3, 3));
         var settings = WorkBackedTradingSettingsSavedData.forServer(level.getServer());
         var previous = settings.settings().mode();
+        net.minecraft.server.level.ServerPlayer player = null;
         try {
             settings.setMode(WorkBackedTradingMode.ENFORCED);
             var prof = BuiltInRegistries.VILLAGER_PROFESSION;
@@ -34,7 +35,7 @@ public final class TradeKnowledgeGameTest {
             var accounts = VillagerWorkInventorySavedData.forServer(level.getServer());
             var dust = new ItemStack(Items.GLOWSTONE_DUST);
             accounts.inventory(teacher.getUUID()).insertExact(dust.copyWithCount(5));
-            var player = h.makeMockServerPlayerInLevel();
+            player = h.makeMockServerPlayerInLevel();
             player.setGameMode(net.minecraft.world.level.GameType.SURVIVAL);
             player.setShiftKeyDown(true);
             player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.BOOK));
@@ -59,6 +60,7 @@ public final class TradeKnowledgeGameTest {
             h.assertTrue(VillagerTradeKnowledge.known(neighbour).equals(List.of(lesson)), "Neighbour did not learn a remembered quote");
             h.succeed();
         } finally {
+            if (player != null) level.getServer().getPlayerList().remove(player);
             settings.setMode(previous);
             teacher.discard();
             reader.discard();

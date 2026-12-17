@@ -1,5 +1,6 @@
 package dev.totem.villagers.mixin;
 
+import com.google.common.base.Supplier;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplate;
 import org.spongepowered.asm.mixin.Mixin;
@@ -19,6 +20,6 @@ public interface StructureTemplatePaletteAccessor {
     Map<Block, List<StructureTemplate.StructureBlockInfo>> totemVillagers$cache();
 
     @Mutable
-    @Accessor("cachedJigsaws")
-    void totemVillagers$setCachedJigsaws(List<StructureTemplate.JigsawBlockInfo> jigsaws);
+    @Accessor("jigsaws")
+    void totemVillagers$setJigsaws(Supplier<List<StructureTemplate.JigsawBlockInfo>> jigsaws);
 }

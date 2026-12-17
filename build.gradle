@@ -1,5 +1,5 @@
 plugins {
-    id 'fabric-loom' version '1.17.12'
+    id 'fabric-loom' version '1.19.7'
     id 'maven-publish'
 }
 
@@ -8,9 +8,9 @@ group = project.maven_group
 base { archivesName = project.archives_base_name }
 
 def totemCoreJar = file(providers.gradleProperty('totemCoreJar')
-        .getOrElse('../TotemCore/build/libs/totem-core-0.7.22.jar'))
+        .getOrElse('../TotemCore/build/libs/totem-core-0.7.25.jar'))
 def totemRemnantJar = file(providers.gradleProperty('totemRemnantJar')
-        .getOrElse('../TotemRemnant/build/libs/totem-remnant-0.2.26.jar'))
+        .getOrElse('../TotemRemnant/build/libs/totem-remnant-0.2.33.jar'))
 
 loom {
     splitEnvironmentSourceSets()
@@ -63,19 +63,42 @@ dependencies {
     modImplementation "net.fabricmc:fabric-loader:${project.loader_version}"
     compileOnly "net.fabricmc.fabric-api:fabric-api:${project.fabric_version}"
     runtimeOnly "net.fabricmc.fabric-api:fabric-api:${project.fabric_version}"
-    // The aggregate Fabric API ships this module at runtime. Keep its types on
-    // the compiler classpath without asking Loom to remap its named class
-    // tweaker a second time.
-    compileOnly "net.fabricmc.fabric-api:fabric-menu-api-v1:2.0.16+086d547a9e"
     modImplementation files(totemCoreJar)
     // Optional production integration, present only in GameTests so the
     // standalone Villagers artifact never gains a hard Remnant dependency.
     gametestRuntimeOnly files(totemRemnantJar)
+    productionRuntimeMods files(totemCoreJar, totemRemnantJar)
+    productionRuntimeMods "net.fabricmc.fabric-api:fabric-api:${project.fabric_version}"
     testImplementation 'org.junit.jupiter:junit-jupiter:5.11.4'
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
 }
 
 tasks.withType(Test).configureEach { useJUnitPlatform() }
+
+tasks.register('productionGametestModJar', Jar) {
+    dependsOn(sourceSets.gametest.classesTaskName, sourceSets.gametest.processResourcesTaskName)
+    archiveClassifier = 'production-gametest'
+    from sourceSets.gametest.output
+    preserveFileTimestamps = false
+    reproducibleFileOrder = true
+}
+
+tasks.register('runProductionClientGameTest', net.fabricmc.loom.task.prod.ClientProductionRunTask) {
+    dependsOn('productionGametestModJar')
+    mods.from(tasks.named('productionGametestModJar').flatMap { it.archiveFile })
+    jvmArgs.add('-Dfabric.client.gametest')
+    jvmArgs.add('-Dfabric.client.gametest.disableNetworkSynchronizer=true')
+    programArgs.addAll(['--graphicsBackend', 'VULKAN'])
+    def testDir = file(providers.gradleProperty('totemProductionRunDir')
+            .getOrElse(layout.buildDirectory.dir('run/productionClientGameTest').get().asFile.absolutePath))
+    runDir.set(testDir)
+    doFirst {
+        if (testDir.exists() && testDir.list().length != 0) {
+            throw new GradleException("Production client test directory must be empty: ${testDir}")
+        }
+    }
+    useXVFB = true
+}
 
 def namedRuntimeSources = new LinkedHashSet<File>()
 def namedRuntimeCopies = [:]

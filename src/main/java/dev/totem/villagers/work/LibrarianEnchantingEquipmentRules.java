@@ -68,7 +68,7 @@ public final class LibrarianEnchantingEquipmentRules {
     public static int emeraldPrice(ItemStack enchantedEquipment) {
         EquipmentDefinition definition = definitionFor(enchantedEquipment)
                 .orElseThrow(() -> new IllegalArgumentException("Unsupported Librarian enchanted equipment"));
-        return Mth.clamp(definition.baseEmeraldPrice() + LibrarianEnchantingRules.enchantmentSurcharge(enchantedEquipment),
+        return Math.clamp(definition.baseEmeraldPrice() + LibrarianEnchantingRules.enchantmentSurcharge(enchantedEquipment),
                 definition.baseEmeraldPrice(), 64);
     }
 

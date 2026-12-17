@@ -144,7 +144,7 @@ public final class GuardEquipmentGameTest {
         h.setTime(3000);
         var level = h.getLevel();
         var apprentice = h.spawnWithNoFreeWill(type, new BlockPos(5, 3, 3));
-        var shepherd = h.spawnWithNoFreeWill(type, new BlockPos(5, 3, 2));
+        var shepherd = h.spawnWithNoFreeWill(type, new BlockPos(5, 3, 1));
         var station = apprentice.blockPosition().east();
         var purse = accounts.inventory(guard.getUUID());
         var materials = accounts.inventory(shepherd.getUUID());
@@ -168,6 +168,8 @@ public final class GuardEquipmentGameTest {
             }
             var home = apprentice.getBrain().getMemory(MemoryModuleType.HOME);
             level.setBlockAndUpdate(station, Blocks.WATER_CAULDRON.defaultBlockState());
+            // The vanilla leather-boots recipe spans three columns and needs a worktable.
+            level.setBlockAndUpdate(apprentice.blockPosition().north(), Blocks.CRAFTING_TABLE.defaultBlockState());
             apprentice.getBrain().setMemory(MemoryModuleType.POTENTIAL_JOB_SITE, GlobalPos.of(level.dimension(), station));
             h.assertTrue(VillageWorkshopApprenticeship.reservesStationForTrial(level, apprentice), "Water cauldron bypassed the career trial");
             apprentice.getBrain().eraseMemory(MemoryModuleType.POTENTIAL_JOB_SITE);
@@ -193,7 +195,13 @@ public final class GuardEquipmentGameTest {
                     && apprentice.getVillagerData().profession().is(VillagerProfession.LEATHERWORKER)
                     && apprentice.getBrain().getMemory(MemoryModuleType.HOME).equals(home)
                     && apprentice.getBrain().getMemory(MemoryModuleType.JOB_SITE)
-                        .filter(j -> j.pos().equals(station)).isPresent(), "Leather trial failed to supply and equip the guard");
+                        .filter(j -> j.pos().equals(station)).isPresent(), "Leather trial failed to supply and equip the guard: feet="
+                    + guard.getItemBySlot(EquipmentSlot.FEET) + ", purse=" + purse.countMatchingItem(coin)
+                    + ", stock=" + stock.snapshot().stream().filter(item -> !item.isEmpty()).toList()
+                    + ", supplier=" + materials.snapshot().stream().filter(item -> !item.isEmpty()).toList()
+                    + ", role=" + apprentice.getVillagerData().profession() + ", home="
+                    + apprentice.getBrain().getMemory(MemoryModuleType.HOME) + ", job="
+                    + apprentice.getBrain().getMemory(MemoryModuleType.JOB_SITE));
             guard.setItemSlot(EquipmentSlot.FEET, ItemStack.EMPTY);
             purse.insertExact(coin.copyWithCount(3));
             var states = dev.totem.villagers.work.VillagerWorkSavedData.forServer(level.getServer());

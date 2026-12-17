@@ -86,7 +86,7 @@ public final class LibrarianEnchantingRules {
         if (!book.is(Items.ENCHANTED_BOOK)) {
             throw new IllegalArgumentException("Only enchanted books have a librarian enchanting price");
         }
-        return Mth.clamp(4 + enchantmentSurcharge(book), 8, 64);
+        return Math.clamp(4 + enchantmentSurcharge(book), 8, 64);
     }
 
     /** Enchantment-only part of a price; callers add the physical item's own value. */

@@ -135,6 +135,7 @@ public class VillageMeetingGameTest {
         var level = h.getLevel();
         var type = (EntityType<Villager>)BuiltInRegistries.ENTITY_TYPE.getValue(Identifier.parse("minecraft:villager"));
         var buyer = h.spawnWithNoFreeWill(type, new BlockPos(3, 3, 3));
+        net.minecraft.server.level.ServerPlayer player = null;
         try {
             var bell = buyer.blockPosition().north();
             var board = bell.east();
@@ -157,7 +158,7 @@ public class VillageMeetingGameTest {
             var bread = new ItemStack(Items.BREAD);
             stock.insertExact(emerald.copyWithCount(2));
             VillageMeeting.resolve(level, List.of(buyer), accounts, Map.of(buyer.getUUID(), Optional.empty()));
-            var player = h.makeMockServerPlayerInLevel();
+            player = h.makeMockServerPlayerInLevel();
             var hand = net.minecraft.world.InteractionHand.MAIN_HAND;
             player.setItemInHand(hand, bread.copyWithCount(12));
             var hit = new net.minecraft.world.phys.BlockHitResult(net.minecraft.world.phys.Vec3.atCenterOf(board), net.minecraft.core.Direction.NORTH, board, false);
@@ -176,6 +177,7 @@ public class VillageMeetingGameTest {
                     "Board failed to settle exactly once");
             h.succeed();
         } finally {
+            if (player != null) level.getServer().getPlayerList().remove(player);
             buyer.discard();
         }
     }

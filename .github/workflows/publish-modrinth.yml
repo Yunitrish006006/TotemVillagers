@@ -1,8 +1,5 @@
 name: Publish Modrinth
 on:
-  push:
-    branches: [main]
-    paths: [gradle.properties, .github/workflows/publish-modrinth.yml]
   workflow_dispatch:
     inputs:
       dry_run: {description: Validate without publishing, required: true, default: true, type: boolean}
@@ -10,8 +7,8 @@ permissions: {contents: write, actions: read}
 concurrency: {group: 'modrinth-${{ github.workflow }}-${{ github.ref }}', cancel-in-progress: false}
 env:
   MODULE_ID: totem-villagers
-  CORE_REF: 424b90dc3929caa8c1afcfca7e63c50a64bde669
-  REMNANT_REF: 728db4adbe16fa13d1f99da3f2309b2ae5f7613a
+  CORE_REF: b752da8effa78be92c6ce1d1cefef0931ad3f4d3
+  REMNANT_REF: 561d6e7f82280e5fe9ac53fc0d76245df6a4b0e9
 jobs:
   publish:
     runs-on: ubuntu-latest
@@ -21,13 +18,14 @@ jobs:
         with: {fetch-depth: 0}
       - id: release
         shell: bash
-        env: {EVENT_NAME: '${{ github.event_name }}', BEFORE_SHA: '${{ github.event.before }}', REQUESTED_DRY_RUN: '${{ inputs.dry_run }}'}
+        env: {EVENT_NAME: '${{ github.event_name }}', REQUESTED_DRY_RUN: '${{ inputs.dry_run }}'}
         run: |
           set -euo pipefail
           current="$(sed -n 's/^mod_version=//p' gradle.properties)"; test -n "$current"
-          if [[ "$EVENT_NAME" == workflow_dispatch ]]; then echo 'should_publish=true' >> "$GITHUB_OUTPUT"; echo "dry_run=${REQUESTED_DRY_RUN}" >> "$GITHUB_OUTPUT"; exit 0; fi
-          changed="$(git diff --name-only "$BEFORE_SHA" "$GITHUB_SHA" 2>/dev/null || true)"; previous="$(git show "${BEFORE_SHA}:gradle.properties" 2>/dev/null | sed -n 's/^mod_version=//p' || true)"
-          if grep -Fxq '.github/workflows/publish-modrinth.yml' <<<"$changed" || [[ -z "$previous" || "$previous" != "$current" ]]; then echo 'should_publish=true' >> "$GITHUB_OUTPUT"; echo 'dry_run=false' >> "$GITHUB_OUTPUT"; else echo 'should_publish=false' >> "$GITHUB_OUTPUT"; echo 'dry_run=false' >> "$GITHUB_OUTPUT"; fi
+          test "$EVENT_NAME" = workflow_dispatch
+          [[ "$REQUESTED_DRY_RUN" == true || "$REQUESTED_DRY_RUN" == false ]]
+          echo 'should_publish=true' >> "$GITHUB_OUTPUT"
+          echo "dry_run=${REQUESTED_DRY_RUN}" >> "$GITHUB_OUTPUT"
       - name: Require exact-source release gates
         id: gates
         if: steps.release.outputs.should_publish == 'true'
@@ -100,7 +98,7 @@ jobs:
           core_sha="$(jq -er .core_artifact_sha512 ".github/staging/release-validation-${version}.json")"
           test "$sha" = "$expected_sha"
           dependency_sha="$(jq -er .remnant_artifact_sha512 ".github/staging/release-validation-${version}.json")"
-          jq -e --arg repo "$GITHUB_REPOSITORY" --arg source "$RELEASE_SHA" --arg run "$BUILD_RUN_ID" --arg attempt "$BUILD_RUN_ATTEMPT" --arg version "$version" --arg artifact "$artifact" --arg sha "$sha" --arg core "$CORE_REF" --arg core_sha "$core_sha" --arg dependency_source "$REMNANT_REF" --arg dependency_sha "$dependency_sha" '.repository==$repo and .source_commit==$source and .run_id==$run and .run_attempt==$attempt and .version==$version and .artifact==$artifact and .sha512==$sha and .core_version=="0.7.23" and .core_source_commit==$core and .core_artifact_sha512==$core_sha and .remnant_source_commit==$dependency_source and .remnant_version=="0.2.27" and .remnant_artifact_sha512==$dependency_sha' build/libs/build-provenance.json >/dev/null
+          jq -e --arg repo "$GITHUB_REPOSITORY" --arg source "$RELEASE_SHA" --arg run "$BUILD_RUN_ID" --arg attempt "$BUILD_RUN_ATTEMPT" --arg version "$version" --arg artifact "$artifact" --arg sha "$sha" --arg core "$CORE_REF" --arg core_sha "$core_sha" --arg dependency_source "$REMNANT_REF" --arg dependency_sha "$dependency_sha" '.repository==$repo and .source_commit==$source and .run_id==$run and .run_attempt==$attempt and .version==$version and .artifact==$artifact and .sha512==$sha and .core_version=="0.7.25" and .core_source_commit==$core and .core_artifact_sha512==$core_sha and .remnant_source_commit==$dependency_source and .remnant_version=="0.2.33" and .remnant_artifact_sha512==$dependency_sha' build/libs/build-provenance.json >/dev/null
 
       - name: Publish and verify
         id: modrinth
@@ -111,16 +109,16 @@ jobs:
           set -euo pipefail
           v="$(sed -n 's/^mod_version=//p' gradle.properties)"; a="$(sed -n 's/^archives_base_name=//p' gradle.properties)"; mc="$(sed -n 's/^minecraft_version=//p' gradle.properties)"; artifact="build/libs/${a}-${v}.jar"
           test -n "$MODRINTH_TOKEN"; test -n "$MODRINTH_PROJECT_ID"; test -f "$artifact"; unzip -p "$artifact" fabric.mod.json >/tmp/fabric.mod.json
-          jq -e --arg id "$MODULE_ID" --arg v "$v" --arg mc "~${mc}" --arg core '>=0.7.23 <0.8.0' --arg remnant '>=0.2.13' '.id==$id and .version==$v and .depends.minecraft==$mc and .depends["totem-core"]==$core and .suggests["totem-remnant"]==$remnant' /tmp/fabric.mod.json >/dev/null
+          jq -e --arg id "$MODULE_ID" --arg v "$v" --arg mc "~${mc}" --arg core '>=0.7.25 <0.8.0' --arg remnant '>=0.2.13' '.id==$id and .version==$v and .depends.minecraft==$mc and .depends["totem-core"]==$core and .suggests["totem-remnant"]==$remnant' /tmp/fabric.mod.json >/dev/null
           api=https://api.modrinth.com/v2; args=(--fail --silent --show-error --retry 3 -H "Authorization: ${MODRINTH_TOKEN}" -H "User-Agent: Yunitrish006006/${MODULE_ID}-publisher/2.0")
           curl "${args[@]}" "$api/project/${MODRINTH_PROJECT_ID}" >/tmp/project.json; p="$(jq -er .id /tmp/project.json)"; sha="$(sha512sum "$artifact"|awk '{print $1}')"
           test "$sha" = "$(jq -er .sha512 ".github/staging/release-validation-${v}.json")" || { echo "Release JAR SHA-512 differs from validated artifact: $sha" >&2; exit 1; }
           if [[ "$DRY_RUN" == true ]]; then echo "version=$v" >> "$GITHUB_OUTPUT"; echo "sha512=$sha" >> "$GITHUB_OUTPUT"; exit 0; fi
           curl "${args[@]}" "$api/project/${p}/version?include_changelog=false" >/tmp/versions.json; count="$(jq --arg v "$v" '[.[]|select(.version_number==$v)]|length' /tmp/versions.json)"
-          if [[ "$count" != 0 ]]; then test "$count" = 1; id="$(jq -er --arg v "$v" '.[]|select(.version_number==$v)|.id' /tmp/versions.json)"; rsha="$(jq -er --arg v "$v" '.[]|select(.version_number==$v)|(([.files[]|select(.primary==true)][0]//.files[0]).hashes.sha512)' /tmp/versions.json)"; test "$rsha" = "$sha" || exit 1; else c="$(cat ".github/staging/modrinth-changelog-${v}.md")"; data="$(jq -nc --arg n "${MODULE_ID} ${v}" --arg v "$v" --arg c "$c" --arg p "$p" --arg mc "$mc" '{name:$n,version_number:$v,changelog:$c,dependencies:[{project_id:"P7dR8mSH",dependency_type:"required"},{file_name:"totem-core-0.7.23.jar",dependency_type:"required"},{file_name:"totem-remnant-0.2.27.jar",dependency_type:"optional"}],game_versions:[$mc],version_type:"release",loaders:["fabric"],featured:false,status:"listed",project_id:$p,file_parts:["primary"],primary_file:"primary",environment:"client_and_server"}')"; printf '%s\n' "$data" >/tmp/version-create.json; curl "${args[@]}" -X POST "$api/version" -F 'data=</tmp/version-create.json;type=application/json' -F "primary=@${artifact};filename=$(basename "$artifact");type=application/java-archive" >/tmp/version.json; id="$(jq -er .id /tmp/version.json)"; fi
+          if [[ "$count" != 0 ]]; then test "$count" = 1; id="$(jq -er --arg v "$v" '.[]|select(.version_number==$v)|.id' /tmp/versions.json)"; rsha="$(jq -er --arg v "$v" '.[]|select(.version_number==$v)|(([.files[]|select(.primary==true)][0]//.files[0]).hashes.sha512)' /tmp/versions.json)"; test "$rsha" = "$sha" || exit 1; else c="$(cat ".github/staging/modrinth-changelog-${v}.md")"; data="$(jq -nc --arg n "${MODULE_ID} ${v}" --arg v "$v" --arg c "$c" --arg p "$p" --arg mc "$mc" '{name:$n,version_number:$v,changelog:$c,dependencies:[{project_id:"P7dR8mSH",dependency_type:"required"},{file_name:"totem-core-0.7.25.jar",dependency_type:"required"},{file_name:"totem-remnant-0.2.33.jar",dependency_type:"optional"}],game_versions:[$mc],version_type:"release",loaders:["fabric"],featured:false,status:"listed",project_id:$p,file_parts:["primary"],primary_file:"primary",environment:"client_and_server"}')"; printf '%s\n' "$data" >/tmp/version-create.json; curl "${args[@]}" -X POST "$api/version" -F 'data=</tmp/version-create.json;type=application/json' -F "primary=@${artifact};filename=$(basename "$artifact");type=application/java-archive" >/tmp/version.json; id="$(jq -er .id /tmp/version.json)"; fi
           curl "${args[@]}" "$api/version/$id" >/tmp/remote.json
           jq -e --arg p "$p" --arg v "$v" --arg mc "$mc" --arg f "$(basename "$artifact")" --arg sha "$sha" '.project_id==$p and .version_number==$v and .game_versions==[$mc] and .loaders==["fabric"] and (([.files[]|select(.primary==true)][0]//.files[0]).filename==$f) and (([.files[]|select(.primary==true)][0]//.files[0]).hashes.sha512==$sha)' /tmp/remote.json >/dev/null
-          jq -e --rawfile notes ".github/staging/modrinth-changelog-${v}.md" '(.dependencies|length)==3 and any(.dependencies[]; .project_id=="P7dR8mSH" and .dependency_type=="required") and any(.dependencies[]; .project_id==null and .version_id==null and (.file_name=="totem-core-0.7.23.jar" or .file_name==null) and .dependency_type=="required") and any(.dependencies[]; .project_id==null and .version_id==null and (.file_name=="totem-remnant-0.2.27.jar" or .file_name==null) and .dependency_type=="optional") and ((.changelog|sub("\n+$";""))==($notes|sub("\n+$";"")))' /tmp/remote.json >/dev/null
+          jq -e --rawfile notes ".github/staging/modrinth-changelog-${v}.md" '(.dependencies|length)==3 and any(.dependencies[]; .project_id=="P7dR8mSH" and .dependency_type=="required") and any(.dependencies[]; .project_id==null and .version_id==null and (.file_name=="totem-core-0.7.25.jar" or .file_name==null) and .dependency_type=="required") and any(.dependencies[]; .project_id==null and .version_id==null and (.file_name=="totem-remnant-0.2.33.jar" or .file_name==null) and .dependency_type=="optional") and ((.changelog|sub("\n+$";""))==($notes|sub("\n+$";"")))' /tmp/remote.json >/dev/null
           echo "version=$v" >> "$GITHUB_OUTPUT"; echo "version_id=$id" >> "$GITHUB_OUTPUT"; echo "sha512=$sha" >> "$GITHUB_OUTPUT"
       - name: Record verified publication
         if: steps.release.outputs.should_publish == 'true' && steps.release.outputs.dry_run == 'false'

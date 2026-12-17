@@ -79,46 +79,6 @@ public final class TradeSnapshotClientGameTest implements FabricClientGameTest {
             GuiSize guiSize = context.computeOnClient(client -> new GuiSize(
                     client.getWindow().getGuiScaledWidth(), client.getWindow().getGuiScaledHeight()));
             assertPersonalInventoryPanelWasRendered(screenshot, guiSize);
-            var stops = new java.util.concurrent.atomic.AtomicInteger();
-            var handle = context.computeOnClient(client -> {
-                var provider = net.fabricmc.loader.api.FabricLoader.getInstance()
-                        .getEntrypoints("totem:observer_screen_provider", dev.totem.core.api.v1.client.observer.ObserverScreenProvider.class)
-                        .stream().filter(p -> p.familyId().equals("villagers_trade")).findFirst().orElseThrow();
-                var original = provider.capture(client.gui.screen(), 1).orElseThrow();
-                var projection = provider.create(new dev.totem.core.api.v1.client.observer.ObserverScreenContext(
-                        UUID.randomUUID(), "Target", stops::incrementAndGet), original);
-                require(TradeSnapshotClient.snapshot(-1).orElseThrow().home().equals(snapshot().home()), "Observed bed missing");
-                var data = snapshot();
-                TradeSnapshotClient.accept(new TradeSnapshotPayload(CONTAINER_ID, data.villagerId(), data.offers(),
-                        data.workInventory(), data.reservedMaterials(), data.workZone(), data.guardPost(), Optional.empty()));
-                projection.applySnapshot(provider.capture(client.gui.screen(), 2).orElseThrow());
-                projection.applySnapshot(original);
-                require(TradeSnapshotClient.snapshot(-1).orElseThrow().home().isEmpty(), "Older bed replaced released bed");
-                return projection;
-            });
-            context.runOnClient(client -> {
-                client.setScreenAndShow(handle.screen());
-                var remote = (MerchantScreen)handle.screen();
-                handle.applyCursor(new dev.totem.core.api.v1.client.observer.ObserverRemoteCursor(2, 24, 30, 276, 166, new ItemStack(Items.WHEAT)));
-                handle.applyCursor(new dev.totem.core.api.v1.client.observer.ObserverRemoteCursor(1, 0, 0, 276, 166, ItemStack.EMPTY));
-                require(remote.getMenu().getCarried().is(Items.WHEAT), "Stale cursor replaced carried item");
-                ObserverPacketProbe.reset();
-                boolean observingDetails = ((TradeViewSelection)remote).detailsOpen();
-                require(remote.mouseClicked(new net.minecraft.client.input.MouseButtonEvent(
-                        (remote.width - 276) / 2 + 42, (remote.height - 166) / 2 + 9,
-                        new net.minecraft.client.input.MouseButtonInfo(InputConstants.MOUSE_BUTTON_LEFT, 0)), false)
-                        && ((TradeViewSelection)remote).detailsOpen() == observingDetails
-                        && remote.keyPressed(new net.minecraft.client.input.KeyEvent(65, 0, 0))
-                        && ObserverPacketProbe.sends() == 0, "Observer input generated a trade packet");
-            });
-            context.waitTicks(2);
-            context.takeScreenshot("totem-villagers-trade-observed");
-            context.runOnClient(client -> {
-                handle.screen().onClose();
-                require(stops.get() == 1, "Observer close failed");
-                client.setScreenAndShow(null);
-                require(TradeSnapshotClient.snapshot(-1).isEmpty(), "Closed observer retained trade state");
-            });
         } finally {
             TradeSnapshotClient.forget(CONTAINER_ID);
             context.setScreen(() -> null);

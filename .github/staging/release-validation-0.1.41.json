@@ -1,0 +1,15 @@
+{
+  "version": "0.1.41",
+  "java": 25,
+  "minecraft": "26.4",
+  "artifact": "totem-villagers-0.1.41.jar",
+  "sha512": "433e784bb4e0029192df6931a319902ee71121b74041e8c46527e77a1e58ffc1a52682bd6f687da3563b409ad8374f9db7428cd88b624477e725c805f79f2c21",
+  "core_version": "0.7.25",
+  "core_source_commit": "b752da8effa78be92c6ce1d1cefef0931ad3f4d3",
+  "core_artifact_sha512": "698af3bb2e0d8f8638865cda2d70cfdd8efb858920aeab36ddda9605a5852da020259d721341844ea193eaa4ddbf8db884c4f4221234135acbc0977bbd8815c2",
+  "remnant_version": "0.2.33",
+  "remnant_source_commit": "561d6e7f82280e5fe9ac53fc0d76245df6a4b0e9",
+  "remnant_artifact_sha512": "0cb9420ad60f614963f4ea596a1b5dca937a3aa84ee55c22a1770794c4151533b73d4476faac00349c51be9269c08c5206b94e1fb33d6033022a01f7f01c2db7",
+  "validation_scope": "Java 25 build, 180 server GameTests, loaded-ray runtime test, production Woodcutter client and three-process resource persistence passed locally; exact-source CI remains required.",
+  "independent_review": "Independent production, authorization, CI and test reviews completed; exact-source CI remains required."
+}

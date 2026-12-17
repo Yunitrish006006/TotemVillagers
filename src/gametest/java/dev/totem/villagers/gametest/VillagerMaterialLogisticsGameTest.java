@@ -114,7 +114,11 @@ public final class VillagerMaterialLogisticsGameTest {
         // The structure contains a real composter. Reserve its native POI just like a villager joining a village.
         var ticket = level.getPoiManager().take(farmer.getVillagerData().profession().value().heldJobSite(),
                 (type, position) -> position.equals(station), station, 1);
-        require(h, ticket.isPresent(), "Plains farm has no available composter ticket");
+        if (ticket.isEmpty()) {
+            farmer.discard();
+            settings.setMode(previous);
+            throw h.assertionException("Plains farm has no available composter ticket");
+        }
         farmer.getBrain().setMemory(MemoryModuleType.JOB_SITE, GlobalPos.of(level.dimension(), ticket.orElseThrow()));
         farmer.setVillagerXp(1);
         VillagerNutrition.setFoodLevel(farmer, 20);
@@ -122,20 +126,73 @@ public final class VillagerMaterialLogisticsGameTest {
         var stock = VillagerWorkInventorySavedData.forServer(level.getServer()).inventory(farmer.getUUID());
         stock.insertExact(new ItemStack(Items.WOODEN_HOE));
         var wheat = (net.minecraft.world.level.block.CropBlock) Blocks.WHEAT;
-        // This structure contains several pre-aged plants. Make the plant under observation the first to ripen.
-        for (var plot : BlockPos.betweenClosed(station.offset(-8, -1, -8), station.offset(8, 1, 8))) {
-            if (level.getBlockState(plot).getBlock() instanceof net.minecraft.world.level.block.CropBlock planted)
-                level.setBlockAndUpdate(plot, planted.getStateForAge(0));
-        }
-        h.runAfterDelay(5, () -> level.setBlockAndUpdate(crop, wheat.getStateForAge(wheat.getMaxAge())));
-        h.runBeforeTestEnd(() -> {
+        // Bind this farmer to the farm under test before other fixtures can be
+        // selected by the normal 24-block search.
+        var parcels = dev.totem.villagers.worker.ProductionParcel.get(level.getServer());
+        if (!parcels.acquire(level, farmer, GlobalPos.of(level.dimension(), station), crop.below(), true)) {
             farmer.discard();
             settings.setMode(previous);
-        });
+            throw h.assertionException("Could not claim the plains farm plot");
+        }
+        // Make the plant under observation the first to ripen in this field.
+        var observedPlots = new java.util.LinkedHashMap<BlockPos, net.minecraft.world.level.block.state.BlockState>();
+        var originalPlots = new java.util.LinkedHashMap<BlockPos, net.minecraft.world.level.block.state.BlockState>();
+        for (var soil : parcels.claim(farmer.getUUID()).orElseThrow().cells()) {
+            var plot = soil.above();
+            if (level.getBlockState(plot).getBlock() instanceof net.minecraft.world.level.block.CropBlock planted) {
+                originalPlots.put(plot.immutable(), level.getBlockState(plot));
+                level.setBlockAndUpdate(plot, planted.getStateForAge(0));
+                observedPlots.put(plot.immutable(), level.getBlockState(plot));
+            }
+        }
+        h.runAfterDelay(5, () -> level.setBlockAndUpdate(crop, wheat.getStateForAge(wheat.getMaxAge())));
+        boolean[] cleaned = {false};
+        Runnable cleanup = () -> {
+            if (cleaned[0]) return;
+            cleaned[0] = true;
+            originalPlots.forEach((position, original) -> {
+                if (level.getBlockState(position).is(original.getBlock())) level.setBlockAndUpdate(position, original);
+            });
+            parcels.release(farmer.getUUID());
+            farmer.discard();
+            settings.setMode(previous);
+        };
+        h.runBeforeTestEnd(cleanup);
         boolean[] misleading = {false};
         boolean[] climbed = {false};
         var trace = new StringBuilder();
+        String[] firstTargetHarvest = {"none"}, firstOtherHarvest = {"none"}, firstStockGain = {"none"};
+        String[] firstSiteChange = {"none"}, lastSite = {farmer.getBrain().getMemory(MemoryModuleType.JOB_SITE).toString()};
+        String[] lastTarget = {""};
+        int[] targetChanges = {0}, previousWheat = {count(stock, Items.WHEAT)};
+        var targetTrace = new StringBuilder();
         h.onEachTick(() -> {
+            var work = VillagerWorkSavedData.forServer(level.getServer()).get(farmer.getUUID());
+            String target = work.flatMap(state -> state.activeWork()).flatMap(active -> active.worldTarget())
+                    .flatMap(worldTarget -> worldTarget.packedBlockPosition()).map(BlockPos::of).toString();
+            if (!target.equals(lastTarget[0])) {
+                lastTarget[0] = target;
+                if (targetChanges[0]++ < 12) targetTrace.append(" t=").append(h.getTick()).append(" target=").append(target);
+            }
+            String site = farmer.getBrain().getMemory(MemoryModuleType.JOB_SITE).toString();
+            if (!site.equals(lastSite[0])) {
+                if (firstSiteChange[0].equals("none")) firstSiteChange[0] = "t=" + h.getTick() + " " + lastSite[0] + " -> " + site;
+                lastSite[0] = site;
+            }
+            int currentWheat = count(stock, Items.WHEAT);
+            if (currentWheat > previousWheat[0] && firstStockGain[0].equals("none"))
+                firstStockGain[0] = "t=" + h.getTick() + " " + previousWheat[0] + " -> " + currentWheat + " target=" + target;
+            previousWheat[0] = currentWheat;
+            observedPlots.replaceAll((position, before) -> {
+                var after = level.getBlockState(position);
+                if (before.getBlock() instanceof net.minecraft.world.level.block.CropBlock plant
+                        && plant.isMaxAge(before) && (!after.is(before.getBlock()) || !plant.isMaxAge(after))) {
+                    String event = "t=" + h.getTick() + " pos=" + position.subtract(station) + " " + before + " -> " + after + " target=" + target;
+                    if (position.equals(crop) && firstTargetHarvest[0].equals("none")) firstTargetHarvest[0] = event;
+                    if (!position.equals(crop) && firstOtherHarvest[0].equals("none")) firstOtherHarvest[0] = event;
+                }
+                return after;
+            });
             if (h.getTick() == 1 || h.getTick() % 50 == 0 && h.getTick() <= 250) {
                 trace.append(" t=").append(h.getTick()).append(" delta=").append(farmer.blockPosition().subtract(station))
                     .append(" site=").append(farmer.getBrain().getMemory(MemoryModuleType.JOB_SITE).isPresent())
@@ -144,13 +201,17 @@ public final class VillagerMaterialLogisticsGameTest {
             }
         });
         h.succeedWhen(() -> {
+            require(h, !cleaned[0], "Plains farm timed out before completing work");
             climbed[0] |= farmer.blockPosition().equals(station.above());
             misleading[0] |= VillagerHeadStatus.current(farmer) == VillagerHeadStatus.Kind.MATERIAL;
             require(h, h.getTick() > 5 && !misleading[0] && !climbed[0] && count(stock, Items.WHEAT) > 0
                     && level.getBlockState(crop).is(Blocks.WHEAT) && !wheat.isMaxAge(level.getBlockState(crop)),
                     "Plains farmer pos=" + farmer.blockPosition() + ", site=" + farmer.getBrain().getMemory(MemoryModuleType.JOB_SITE)
                             + ", wheat=" + count(stock, Items.WHEAT) + ", crop=" + level.getBlockState(crop)
-                            + ", trace=" + trace + ", climbed=" + climbed[0] + ", status=" + VillagerHeadStatus.current(farmer));
+                            + ", trace=" + trace + ", targetChanges=" + targetTrace + ", siteChange=" + firstSiteChange[0]
+                            + ", targetHarvest=" + firstTargetHarvest[0] + ", otherHarvest=" + firstOtherHarvest[0]
+                            + ", stockGain=" + firstStockGain[0] + ", climbed=" + climbed[0] + ", status=" + VillagerHeadStatus.current(farmer));
+            cleanup.run();
         });
     }
 
