@@ -17,6 +17,8 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.npc.villager.Villager;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.tags.ItemTags;
 import net.minecraft.world.phys.Vec3;
 
 import java.util.LinkedHashSet;
@@ -88,8 +90,17 @@ public final class LumberjackWoodcutterRuntime {
                 .filter(candidate -> lumberjack.distanceToSqr(candidate) <= DEMAND_RANGE_SQUARED)
                 .sorted(java.util.Comparator.<Villager>comparingDouble(candidate -> lumberjack.distanceToSqr(candidate))
                         .thenComparing(candidate -> candidate.getUUID().toString()))
-                .forEach(candidate -> VillagerWorkshopRuntime.materialDemandFor(level, candidate)
-                        .ifPresent(order -> addMissingMaterials(demandedItems, inventories.inventory(candidate.getUUID()), order.requiredInputs())));
+                .forEach(candidate -> VillagerWorkshopRuntime.materialDemandFor(level, candidate).ifPresent(order -> {
+                    var buyer = inventories.inventory(candidate.getUUID());
+                    if (order.requiredInputs().stream().anyMatch(input -> input.itemId().equals("minecraft:stick"))
+                            && VillagerMaterialLogisticsRuntime.needsStickLot(level, candidate, buyer, order, inventory))
+                        demandedItems.add("minecraft:stick");
+                    addMissingMaterials(demandedItems, buyer, order.requiredInputs());
+                }));
+        if (demandedItems.remove("minecraft:stick")) {
+            var step = stickStep(level, inventory);
+            if (step.isPresent()) return step;
+        }
         if (demandedItems.isEmpty()) {
             return Optional.empty();
         }
@@ -107,8 +118,37 @@ public final class LumberjackWoodcutterRuntime {
         return Optional.empty();
     }
 
+    /** One real operation per visit. Prefer existing planks before cutting another log. */
+    private static Optional<WoodcutterRecipes.Match> stickStep(ServerLevel level, VillagerWorkInventory inventory) {
+        var stock = inventory.snapshot();
+        for (var stack : stock) {
+            if (!stack.is(ItemTags.PLANKS)) continue;
+            var sticks = stickRecipe(level, stack);
+            if (sticks.isPresent()) return sticks;
+        }
+        for (var stack : stock) {
+            if (!stack.is(ItemTags.LOGS)) continue;
+            var planks = WoodcutterRecipes.column(level, stack, 1)
+                    .filter(m -> m.output().is(ItemTags.PLANKS) && stickRecipe(level, m.output()).isPresent());
+            if (planks.isPresent()) return planks;
+        }
+        return Optional.empty();
+    }
+
+    private static Optional<WoodcutterRecipes.Match> stickRecipe(ServerLevel level, ItemStack planks) {
+        return WoodcutterRecipes.column(level, planks, 2)
+                .filter(m -> ItemStack.isSameItemSameComponents(m.output(), new ItemStack(Items.STICK)));
+    }
+
+    static boolean serves(ServerLevel level, Villager seller, Villager buyer) {
+        return isLumberjack(seller) && assignedGeneratedVillage(level, seller,
+                WorkerAssignmentSavedData.forServer(level.getServer()), GeneratedVillageSavedData.forServer(level.getServer()).snapshot())
+                .map(village -> isKnownVillageResident(buyer, village)).orElse(true);
+    }
+
     private static void addMissingMaterials(Set<String> results, VillagerWorkInventory inventory, List<ItemAmount> required) {
         for (ItemAmount material : required) {
+            if (material.itemId().equals("minecraft:stick")) continue; // Quoted separately by exact variant and lot.
             int available = inventory.snapshot().stream()
                     .filter(stack -> !stack.isEmpty() && itemId(stack).equals(material.itemId()))
                     .mapToInt(ItemStack::getCount)

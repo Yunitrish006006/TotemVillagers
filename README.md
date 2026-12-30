@@ -8,11 +8,11 @@ Work-backed trading is enabled by default on each world. Sell-side offers
 require stock made by a validated work order; legacy vanilla stock is never
 imported for free.
 
-## 0.1.43 · 安裝與操作
+## 0.1.44 · 安裝與操作
 
 [GitHub Releases](https://github.com/Yunitrish006006/TotemVillagers/releases) · [更新紀錄](CHANGELOG.md)
 
-在用戶端和伺服器使用 Minecraft 26.4、Java 25 以上及 Fabric Loader 0.20.1 以上。將對應的 Fabric API、[TotemCore 0.7.25](https://github.com/Yunitrish006006/TotemCore/releases/tag/v0.7.25)（相容範圍 `>=0.7.25 <0.8.0`）和 `totem-villagers-0.1.43.jar` 放入兩端的 `mods` 資料夾。TotemRemnant 為選配。
+在用戶端和伺服器使用 Minecraft 26.4、Java 25 以上及 Fabric Loader 0.20.1 以上。將對應的 Fabric API、[TotemCore 0.7.25](https://github.com/Yunitrish006006/TotemCore/releases/tag/v0.7.25)（相容範圍 `>=0.7.25 <0.8.0`）和 `totem-villagers-0.1.44.jar` 放入兩端的 `mods` 資料夾。TotemRemnant 為選配。
 
 1. 對村民按右鍵查看目前目標。商品來自實際生產，工坊會先保留下一批原料。
 2. 缺貨時先查村民的原料與工作區。村民在鐘旁談妥的交易，要等當地市場完成交貨才會增加庫存。
@@ -20,7 +20,11 @@ imported for free.
 
 ## 村民如何上工
 
-礦工使用普通熔爐。村莊自動招募時會先找可用的熔爐，手動分派的礦工則會在指定礦區內認領熔爐。缺少可用熔爐時不會採礦。伐木工依林區尋找樹木，需要加工木材時才使用切木機。單獨放置這些方塊不會讓村民自動轉職。
+礦工使用普通熔爐。村莊自動招募時會先找可用的熔爐，手動分派的礦工則會在指定礦區內認領熔爐。缺少可用熔爐時不會採礦。伐木工需要加工木材時才使用切木機。單獨放置這些方塊不會讓村民自動轉職。
+
+自動分派的伐木工有住家時，會比較林地和住家周圍 48 格內已載入的成熟橡樹、紅樹，依距離、路線與木材庫存選擇目標。每人記住最近 24 個補種位置，重開伺服器後仍會優先考慮附近長成的樹。手動指定林區時，伐木工只在區內工作。
+
+村民缺木棍時，伐木工會在切木機把原木加工成木板，再用木板做木棍。買家依自己的收購欄付款。沒有木棍收購欄時，可向當地伐木工用 1 顆綠寶石買 4 根普通木棍。買家要有足夠的綠寶石，雙方也要能碰面交貨。
 
 Villagers run work orders through their own Minecraft Brain. Workers with a job site use the WORK activity.
 During scheduled work hours, a miner can claim a furnace and a lumberjack can work a forest from IDLE.
@@ -421,18 +425,24 @@ free merchant stock. A generated village with a valid Lumberjack Zone records
 one safe founding Woodcutter as that worker's preferred station; manually
 configured Lumberjacks fall back to a player-placed station within 16 blocks.
 
+For funded stick orders the lumberjack uses existing planks first. If needed,
+one visit converts a log to planks and a later visit makes sticks. Both steps
+require live recipes. Processing stops once the seller holds a full requested lot.
+
 ### Village material market
 
 Every second, a loaded, fed villager whose current live sell offer is missing
 recipe inputs requests its first missing ingredient from loaded villagers in
 the same dimension within 32 blocks. The requester walks to the selected
-supplier and makes a direct emerald purchase: the buyer's own current vanilla
+supplier and makes a direct emerald purchase. Normally the buyer's current vanilla
 purchase offer for that material must have one material input, no side input and
 a pure-emerald result. The buyer pays that displayed emerald result from its
 persistent wallet and receives the offer's complete material batch; the supplier
 receives exactly the same emerald amount. Both price and batch therefore follow
-a live data-pack-modified offer, and removing the offer prevents the autonomous
-purchase. Only physically present, unreserved material can be sold; the
+a live data-pack-modified offer. The only exception here is a buyer with no
+stick purchase row. It may buy four plain sticks for one emerald from a local
+lumberjack at the workshop rate. An exhausted or unaffordable stick row still
+blocks that fallback. Only physically present, unreserved material can be sold. The
 recipient must have space before the transaction, no chunk is force-loaded, and
 no item or emerald is fabricated. A supplier first retains the inputs for its
 own next live, recipe-valid workshop order, then may sell its surplus.
@@ -449,8 +459,13 @@ Smithing Table). It assigns the exact Zone to the specialist and never replaces
 an existing career, a manual specialist assignment, Builder or Guard. When a
 Miner or Lumberjack dies, its Zone assignment is released for a later replacement.
 
-Miner and Lumberjack require their assigned, same-dimension Work Zone and use
-normal interaction permission plus a protection veto hook. A Miner also needs a
+Manual assignments keep miners and lumberjacks within their same-dimension
+work zones. Automatic foresters can compare their own plot with loaded,
+feature-recorded oak and mangrove trees within 48 blocks of their home bed.
+They weigh distance, path length and stock needs, with a preference for nearby
+regrowth at their last 24 distinct planting sites. The locations persist across
+restarts. Workers still check tree provenance, reach, permissions and protection
+hooks. Remembering a position cannot authorize cutting a player-placed log. A Miner also needs a
 loaded Furnace job site inside that Zone; automatic staffing binds an unclaimed
 Furnace and a manual Miner claims one in the Zone when available. If the Furnace is missing or
 destroyed, its world work pauses. Their exact validated world yields go into their

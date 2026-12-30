@@ -97,6 +97,8 @@ public final class ResourceParcelRestartProbe implements ModInitializer {
                         "Replaced stone regained provenance or harvested goods were lost");
                 require(level.getBlockState(root()).is(Blocks.OAK_SAPLING) && forestStock.countMatchingItem(new ItemStack(Items.OAK_LOG)) >= 4,
                         "Reload lost sapling or harvested oak");
+                require(VillagerWorkMemory.plantings(logger).equals(List.of(GlobalPos.of(level.dimension(), root()))),
+                        "Forester forgot the actual planting after server restart");
             }
             server.saveEverything(false,true,false);
             try { Files.writeString(Path.of("resource-"+phase+"-passed"),face.toString()); }

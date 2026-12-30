@@ -22,6 +22,8 @@ final class WorkshopLocalMarket {
     private static final Set<String> RAW = Set.of("minecraft:cobblestone", "minecraft:stone", "minecraft:andesite",
             "minecraft:glowstone_dust", "minecraft:paper", "minecraft:compass", "minecraft:book", "minecraft:oak_planks", "minecraft:leather", "minecraft:iron_ingot", "minecraft:diorite", "minecraft:granite", "minecraft:sandstone", "minecraft:feather", "minecraft:flint", "minecraft:stick");
 
+    static final int STICK_LOT = 4;
+
     static boolean restock(ServerLevel level, Villager apprentice, WorkOrder order, VillagerWorkInventory stock) {
         return restock(level, apprentice, order, stock, 1);
     }
@@ -38,6 +40,7 @@ final class WorkshopLocalMarket {
             int count = switch (input.itemId()) {
                 case "minecraft:compass", "minecraft:iron_ingot" -> 1;
                 case "minecraft:book" -> 3;
+                case "minecraft:stick" -> STICK_LOT;
                 default -> 4;
             };
             var item = BuiltInRegistries.ITEM.getValue(Identifier.parse(input.itemId()));

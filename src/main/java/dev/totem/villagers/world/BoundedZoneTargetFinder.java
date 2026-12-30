@@ -55,6 +55,12 @@ public final class BoundedZoneTargetFinder {
 
     public Optional<BlockPos> scan(ServerLevel level, Villager worker, WorkZone zone, TagKey<Block> targets,
                                    int budget, Predicate<BlockPos> valid, Cursor cursor) {
+        return scan(level, worker, zone, targets, budget, valid, cursor, false);
+    }
+
+    /** Automatic forestry compares routes together under the level's shared path budget. */
+    public Optional<BlockPos> scan(ServerLevel level, Villager worker, WorkZone zone, TagKey<Block> targets,
+                                   int budget, Predicate<BlockPos> valid, Cursor cursor, boolean deferPath) {
         if (!cursor.zone.equals(zone) || budget < 1 || budget > 512)
             throw new IllegalArgumentException("Cursor zone or scan budget does not match");
         if (!zone.dimensionId().equals(level.dimension().identifier().toString())) return Optional.empty();
@@ -62,7 +68,7 @@ public final class BoundedZoneTargetFinder {
             BlockPos candidate = cursor.positions.next();
             if (level.isLoaded(candidate) && level.getBlockState(candidate).is(targets)
                     && WorldWorkPermissions.mayWork(level, worker, candidate) && valid.test(candidate)
-                    && WorldWorkNavigation.canReach(level, worker, candidate)) return Optional.of(candidate.immutable());
+                    && (deferPath || WorldWorkNavigation.canReach(level, worker, candidate))) return Optional.of(candidate.immutable());
         }
         return Optional.empty();
     }

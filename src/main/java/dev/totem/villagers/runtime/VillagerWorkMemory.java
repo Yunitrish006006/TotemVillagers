@@ -42,6 +42,9 @@ public final class VillagerWorkMemory {
     }
 
     private static final int LIMIT = 24;
+    // Separate from sightings: observing a stump or a sheep must not overwrite a planting.
+    private static final AttachmentType<List<GlobalPos>> PLANTINGS = AttachmentRegistry.createPersistent(
+            Identifier.parse("totem-villagers:planting_sites"), GlobalPos.CODEC.listOf(0, LIMIT));
     private static final AttachmentType<List<Sighting>> SITES = AttachmentRegistry.createPersistent(
             Identifier.parse("totem-villagers:work_sightings"), Sighting.CODEC.listOf(0, LIMIT));
     private static final AttachmentType<UUID> SHEPHERD = AttachmentRegistry.createPersistent(
@@ -49,6 +52,22 @@ public final class VillagerWorkMemory {
 
     public static void register() {}
     private VillagerWorkMemory() {}
+
+    static List<GlobalPos> plantings(Villager worker) {
+        return ((AttachmentTarget) worker).getAttachedOrElse(PLANTINGS, List.of());
+    }
+
+    public static void planted(Villager worker, GlobalPos site) {
+        var next = new ArrayList<>(plantings(worker));
+        next.remove(site);
+        next.addFirst(site);
+        if (next.size() > LIMIT) next.removeLast();
+        ((AttachmentTarget) worker).setAttached(PLANTINGS, List.copyOf(next));
+        // The previous log observation is no longer a reason to walk back to a sapling.
+        var previous = sites(worker);
+        var remaining = previous.stream().filter(s -> s.animal().isPresent() || !s.site().equals(site)).toList();
+        if (remaining.size() != previous.size()) ((AttachmentTarget) worker).setAttached(SITES, remaining);
+    }
 
     static List<Sighting> sites(Villager v) {
         return ((AttachmentTarget) v).getAttachedOrElse(SITES, List.of());

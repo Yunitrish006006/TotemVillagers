@@ -9,6 +9,8 @@ import net.minecraft.world.item.crafting.CraftingInput;
 import net.minecraft.world.item.crafting.CraftingRecipe;
 import net.minecraft.world.item.crafting.RecipeHolder;
 import net.minecraft.world.item.crafting.RecipeManager;
+import net.minecraft.world.item.crafting.RecipeType;
+import java.util.Optional;
 import net.minecraft.world.level.Level;
 
 import java.util.ArrayList;
@@ -34,6 +36,17 @@ public final class WoodcutterRecipes {
 
     public static boolean acceptsInput(ItemStack stack) {
         return !stack.isEmpty() && stack.is(INPUTS);
+    }
+
+    /** Check the two standard wood-processing grids without enumerating every possible recipe layout. */
+    public static Optional<Match> column(Level level, ItemStack stack, int count) {
+        if (!acceptsInput(stack) || stack.getCount() < count || count < 1 || count > 2
+                || !(level.recipeAccess() instanceof RecipeManager recipes)) return Optional.empty();
+        var grid = CraftingInput.of(1, count, java.util.Collections.nCopies(count, stack.copyWithCount(1)));
+        return recipes.getRecipeFor(RecipeType.CRAFTING, grid, level)
+                .filter(recipe -> noRemainders(recipe.value(), grid))
+                .map(recipe -> new Match(recipe.id().identifier(), count, grid, recipe.value().assemble(grid)))
+                .filter(match -> !match.output().isEmpty() && match.output().is(OUTPUTS));
     }
 
     /**

@@ -113,23 +113,32 @@ public final class VillagerWorldWorkRuntime {
                 : ToolsmithVillageEconomyRuntime.ReplacementTool.AXE;
         boolean equipped = tool.hasUsableTool(inventory);
         var search = new SearchEvidence();
-        List<WorkCandidate> candidates = hasPhysicalWorkstation && equipped ? zone.map(assigned ->
+        boolean roam = hasPhysicalWorkstation && equipped && WildResourceSearch.permitted(level, worker, zone.orElse(null));
+        boolean forest = roam && professionId.equals("totem:lumberjack") && WildResourceSearch.home(level, worker) != null;
+        search.deferPath = forest && state.activeWork().isEmpty();
+        boolean pending = search.deferPath && WildResourceSearch.get(level).pending(worker);
+        List<WorkCandidate> candidates = hasPhysicalWorkstation && equipped && !pending ? zone.map(assigned ->
                 worldCandidates(level, worker, professionId, state, assigned, inventory, catalog, search)).orElseGet(List::of)
                 : List.of();
         boolean wild = false;
-        if (candidates.isEmpty() && equipped && hasPhysicalWorkstation && (search.hasDemand || zone.isEmpty())
-                && WildResourceSearch.permitted(level, worker, zone.orElse(null))) {
-            var natural = wildCandidate(level, worker, professionId, state, zone.orElse(null), inventory, catalog);
-            if (natural != null) {
-                candidates = List.of(natural);
-                wild = true;
+        if (roam && (candidates.isEmpty() || search.deferPath) && (pending || search.hasDemand || zone.isEmpty())) {
+            // Only compare before accepting a job. A tree that grows during a walk must not redirect it.
+            var plot = candidates.stream().findFirst().map(c -> new WildResourceSearch.Match(
+                    BlockPos.of(c.worldTarget().orElseThrow().packedBlockPosition().orElseThrow()), catalog.require(c.orderId())));
+            var selected = wildCandidate(level, worker, professionId, state, zone.orElse(null), inventory, catalog, plot.orElse(null));
+            if (selected != null) {
+                candidates = List.of(selected);
+                wild = outside(zone.orElse(null), level, BlockPos.of(selected.worldTarget().orElseThrow().packedBlockPosition().orElseThrow()));
+            } else if (search.deferPath) {
+                search.searching |= WildResourceSearch.get(level).pending(worker);
+                candidates = List.of();
             }
         }
         if (state.activeWork().isEmpty() || VillagerRuntimeBudget.dueForIdleScan(level, worker)) {
             var miner = professionId.equals("totem:miner");
             VillagerHeadStatus.Kind shortage = null;
             if (VillageWorkshopApprenticeship.available(level, worker)) {
-                if (zone.isEmpty() && !wild) shortage = miner ? VillagerHeadStatus.Kind.MINE_ZONE : VillagerHeadStatus.Kind.FOREST_ZONE;
+                if (zone.isEmpty() && !wild && !search.searching) shortage = miner ? VillagerHeadStatus.Kind.MINE_ZONE : VillagerHeadStatus.Kind.FOREST_ZONE;
                 else if (!hasPhysicalWorkstation) shortage = VillagerHeadStatus.Kind.FURNACE;
                 else if (!equipped)
                     shortage = miner ? VillagerHeadStatus.Kind.PICKAXE : VillagerHeadStatus.Kind.AXE;
@@ -166,7 +175,7 @@ public final class VillagerWorldWorkRuntime {
             BlockPos target = BlockPos.of(next.activeWork().orElseThrow().worldTarget().orElseThrow()
                     .packedBlockPosition().orElseThrow());
             VillagerHeadStatus.report(worker, VillagerHeadStatus.Kind.SEEKING_RESOURCE);
-            Boolean moving = wild ? WildResourceSearch.get(level).move(level, worker, target)
+            Boolean moving = wild || forest ? WildResourceSearch.get(level).move(level, worker, target, wild)
                     : Boolean.valueOf(WorldWorkNavigation.moveToReach(level, worker, target, .5));
             if (Boolean.FALSE.equals(moving)) {
                 WorkOrder activeOrder = catalog.snapshot().get(next.activeWork().orElseThrow().orderId());
@@ -189,7 +198,7 @@ public final class VillagerWorldWorkRuntime {
 
     private static WorkCandidate wildCandidate(ServerLevel level, Villager worker, String profession,
                                                VillagerWorkState state, WorkZoneRecord zone, VillagerWorkInventory inventory,
-                                               WorkOrderCatalog catalog) {
+                                               WorkOrderCatalog catalog, WildResourceSearch.Match plot) {
         var queue = WildResourceSearch.get(level);
         var home = WildResourceSearch.home(level, worker);
         if (home == null) return null;
@@ -209,9 +218,17 @@ public final class VillagerWorldWorkRuntime {
                 && o.allowedSources().contains(WorkSource.WORLD) && !o.worldTargetTag().isBlank()
                 && VillageProductionStockPolicy.needsWorldWork(level, worker, inventory, o))
                 .sorted(java.util.Comparator.comparing(WorkOrder::id)).toList();
-        var match = queue.request(level, worker, orders);
-        if (match == null || !outside(zone, level, match.pos()) || !WildResourceSearch.valid(level, worker, match.pos(), match.order(), inventory)
-                || !queue.reserve(level, worker, match.pos())) return null;
+        var match = queue.request(level, worker, orders, plot);
+        if (match == null) return null;
+        if (outside(zone, level, match.pos())) {
+            if (match.pos().distSqr(home) > WildResourceSearch.RADIUS * WildResourceSearch.RADIUS
+                    || !WildResourceSearch.valid(level, worker, match.pos(), match.order(), inventory)) return null;
+        } else {
+            var tag = blockTag(match.order().worldTargetTag());
+            if (!"totem:lumberjack".equals(profession) || tag == null || !validTarget(level, worker, zone, tag,
+                    match.pos(), pos -> validActionTarget(level, worker, zone, tag, pos, match.order()))) return null;
+        }
+        if (!queue.reserve(level, worker, match.pos())) return null;
         return new WorkCandidate(match.order().id(), WorkSource.WORLD, 0,
                 Optional.of(new WorldWorkTarget(level.dimension().identifier().toString(), match.pos().asLong())));
     }
@@ -243,6 +260,7 @@ public final class VillagerWorldWorkRuntime {
     }
 
     private static final class SearchEvidence {
+        boolean deferPath;
         boolean hasDemand;
         boolean searching;
         boolean needsBetterPick;
@@ -360,7 +378,7 @@ public final class VillagerWorldWorkRuntime {
         }
         boolean previousPick = search.needsBetterPick;
         search.needsBetterPick = progress.needsBetterPick;
-        var target = TARGETS.scan(level, worker, zone.zone(), tag, SCAN_PAGE, valid, progress.cursor);
+        var target = TARGETS.scan(level, worker, zone.zone(), tag, SCAN_PAGE, valid, progress.cursor, search.deferPath);
         progress.needsBetterPick = search.needsBetterPick;
         search.needsBetterPick |= previousPick;
         if (target.isPresent()) {
@@ -403,6 +421,8 @@ public final class VillagerWorldWorkRuntime {
             harvested = completeAction(level, miner, zone.zone(), pos, tag, order, inventory);
         }
         if (!harvested) {
+            if ("totem:lumberjack".equals(order.professionId()) && outside(zone, level, pos))
+                WildResourceSearch.get(level).deferTree(miner, pos, level.getGameTime());
             return failed(state, order, "world target rejected");
         }
         TradeDiagnostic completed = new TradeDiagnostic(order.id(), WorkSource.WORLD, order.workTicks(), "");

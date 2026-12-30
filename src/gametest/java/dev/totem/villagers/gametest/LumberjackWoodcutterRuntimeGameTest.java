@@ -9,6 +9,7 @@ import dev.totem.villagers.inventory.VillagerWorkInventory;
 import dev.totem.villagers.inventory.VillagerWorkInventorySavedData;
 import dev.totem.villagers.mixin.AbstractVillagerOffersAccessor;
 import dev.totem.villagers.runtime.LumberjackWoodcutterRuntime;
+import dev.totem.villagers.runtime.VillagerMaterialLogisticsRuntime;
 import dev.totem.villagers.runtime.VillagerWorkshopRuntime;
 import dev.totem.villagers.worker.BlockCoordinate;
 import dev.totem.villagers.worker.WorkZone;
@@ -173,6 +174,76 @@ public final class LumberjackWoodcutterRuntimeGameTest {
         } finally {
             if (!handedOffToTickingAssertion) {
                 cleanup.run();
+            }
+        }
+    }
+
+    @GameTest(environment = "totem:work_woodcutter", structure = "totem:woodcutter_work", padding = 36)
+    public void lumberjackSuppliesSticksFromLogsForPaidLocalOrders(GameTestHelper h) {
+        h.setTime(3000);
+        var level = h.getLevel();
+        var server = level.getServer();
+        var campfire = new BlockPos(6, 2, 3);
+        h.setBlock(campfire, Blocks.CAMPFIRE);
+        h.setBlock(new BlockPos(3, 2, 3), TotemVillagerBlocks.WOODCUTTER);
+        var seller = spawnVillager(h, new BlockPos(3, 3, 3), "totem:lumberjack");
+        var buyer = spawnVillager(h, campfire.above(), "minecraft:fisherman");
+        var accounts = VillagerWorkInventorySavedData.forServer(server);
+        try {
+            VillagerNutrition.setFoodLevel(seller, 20);
+            VillagerNutrition.setFoodLevel(buyer, 20);
+            buyer.getBrain().setMemory(MemoryModuleType.JOB_SITE, GlobalPos.of(level.dimension(), h.absolutePos(campfire)));
+            var offers = new MerchantOffers();
+            offers.add(new MerchantOffer(new ItemCost(Items.EMERALD, 1), new ItemStack(Items.CAMPFIRE), 12, 1, .05F));
+            ((AbstractVillagerOffersAccessor) (Object) buyer).totemVillagers$setExistingOffers(offers);
+            var stock = accounts.inventory(seller.getUUID());
+            var wallet = accounts.inventory(buyer.getUUID());
+            require(h, stock.insertExact(new ItemStack(Items.OAK_LOG, 12))
+                    && wallet.insertAllExact(List.of(new ItemStack(Items.COAL), new ItemStack(Items.OAK_LOG, 3))), "Seed wood supply");
+            VillagerMaterialLogisticsRuntime.tickForGameTest(server);
+            LumberjackWoodcutterRuntime.tickForGameTest(server);
+            require(h, count(stock, Items.OAK_LOG) == 12, "An unfunded request consumed wood");
+            wallet.insertExact(new ItemStack(Items.EMERALD));
+            LumberjackWoodcutterRuntime.tickForGameTest(server);
+            require(h, count(stock, Items.OAK_LOG) == 11 && count(stock, Items.OAK_PLANKS) == 4 && count(stock, Items.STICK) == 0,
+                    "Missing plank conversion " + stock.snapshot());
+            LumberjackWoodcutterRuntime.tickForGameTest(server);
+            LumberjackWoodcutterRuntime.tickForGameTest(server);
+            require(h, count(stock, Items.STICK) == 4 && count(stock, Items.OAK_PLANKS) == 2 && count(stock, Items.OAK_LOG) == 11,
+                    "Failed to stop at one funded lot " + stock.snapshot());
+            var quote = new MerchantOffer(new ItemCost(Items.STICK, 8), new ItemStack(Items.EMERALD, 2), 12, 1, .05F);
+            offers.add(quote);
+            VillagerMaterialLogisticsRuntime.tickForGameTest(server);
+            require(h, count(wallet, Items.STICK) == 0, "Local price undercut a buyer's live offer");
+            quote.setToOutOfStock();
+            VillagerMaterialLogisticsRuntime.tickForGameTest(server);
+            require(h, count(wallet, Items.STICK) == 0, "Local price bypassed exhausted buy row");
+            offers.removeLast();
+            VillagerMaterialLogisticsRuntime.tickForGameTest(server);
+            require(h, count(wallet, Items.STICK) == 4 && count(stock, Items.STICK) == 0
+                    && count(stock, Items.EMERALD) == 1 && count(wallet, Items.EMERALD) == 0,
+                    "Expected one local purchase " + stock.snapshot() + " buyer " + wallet.snapshot());
+            wallet.insertExact(new ItemStack(Items.EMERALD, 2));
+            LumberjackWoodcutterRuntime.tickForGameTest(server);
+            require(h, count(stock, Items.OAK_PLANKS) == 2, "Satisfied demand still consumed planks");
+            wallet.reserveExactMatchingItem(new ItemStack(Items.STICK, 4)).orElseThrow().commit();
+            offers.add(new MerchantOffer(new ItemCost(Items.STICK, 8), new ItemStack(Items.EMERALD, 2), 12, 1, .05F));
+            LumberjackWoodcutterRuntime.tickForGameTest(server);
+            VillagerMaterialLogisticsRuntime.tickForGameTest(server);
+            require(h, count(stock, Items.STICK) == 4 && count(wallet, Items.EMERALD) == 2, "Partial lot sold");
+            LumberjackWoodcutterRuntime.tickForGameTest(server);
+            LumberjackWoodcutterRuntime.tickForGameTest(server);
+            VillagerMaterialLogisticsRuntime.tickForGameTest(server);
+            require(h, count(wallet, Items.STICK) == 8 && count(wallet, Items.EMERALD) == 0
+                    && count(stock, Items.EMERALD) == 3 && count(stock, Items.OAK_LOG) == 10
+                    && count(stock, Items.OAK_PLANKS) == 2 && count(stock, Items.STICK) == 0,
+                    "Wrong live stick batch or payment " + stock.snapshot() + " buyer " + wallet.snapshot());
+            h.succeed();
+        } finally {
+            for (var worker : List.of(seller, buyer)) {
+                VillagerWorkSavedData.forServer(server).remove(worker.getUUID());
+                accounts.drain(worker.getUUID());
+                worker.discard();
             }
         }
     }

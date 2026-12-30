@@ -33,13 +33,15 @@ final class WildResourceSearch {
     private final Map<UUID, Route> routes = new HashMap<>();
 
     /** Null means queued; false means a path attempt actually failed. */
-    Boolean move(ServerLevel level, Villager worker, BlockPos target) {
+    Boolean move(ServerLevel level, Villager worker, BlockPos target, boolean wild) {
         var saved = routes.remove(worker.getUUID());
+        if (wild ? WorldWorkNavigation.atWildTarget(level, worker, target)
+                : WorldWorkNavigation.isWithinReach(worker, target)) return true;
         long now = level.getGameTime();
         if (saved != null && saved.expires >= now && saved.from.equals(worker.blockPosition()) && saved.target.equals(target))
             return worker.getNavigation().moveTo(saved.path, .5);
         if (!allowPath(now)) return null;
-        return WorldWorkNavigation.pathToReach(level, worker, target, true)
+        return WorldWorkNavigation.pathToReach(level, worker, target, wild)
                 .map(path -> worker.getNavigation().moveTo(path, .5)).orElse(false);
     }
 
@@ -48,6 +50,7 @@ final class WildResourceSearch {
     private static final class Sweep {
         final BlockPos home;
         final List<ChunkPos> chunks;
+        final LumberjackSearch forest;
         final List<WorkOrder> orders;
         int chunk;
         int radius = 16;
@@ -55,11 +58,12 @@ final class WildResourceSearch {
         boolean recalled;
         Match found;
         long lastRequest;
-        Sweep(BlockPos home, List<WorkOrder> orders) {
+        Sweep(BlockPos home, List<WorkOrder> orders, LumberjackSearch forest) {
             this.home = home;
+            this.forest = forest;
             this.orders = orders;
             var center = new ChunkPos(home.getX() >> 4, home.getZ() >> 4);
-            chunks = ChunkPos.rangeClosed(center, 3).sorted(Comparator.comparingInt(p ->
+            chunks = forest != null ? List.of() : ChunkPos.rangeClosed(center, 3).sorted(Comparator.comparingInt(p ->
                     Math.max(Math.abs(p.x()-center.x()), Math.abs(p.z()-center.z())))).toList();
         }
     }
@@ -72,6 +76,9 @@ final class WildResourceSearch {
         var assignment = dev.totem.villagers.worker.WorkerAssignmentSavedData.forServer(level.getServer()).getAssignment(worker.getUUID());
         if (zone == null) return assignment.isEmpty() || assignment.get().automaticallyAssigned() && assignment.get().workZoneId().isEmpty();
         if (assignment.isEmpty() || !assignment.get().automaticallyAssigned()) return false;
+        // A household forester owns its renewable tree. Player-assigned zones stay strict.
+        if (zone.zone().naturalTimber() && zone.zone().ownerId().equals(worker.getUUID())
+                && zone.roleId().equals("totem:lumberjack")) return true;
         return GeneratedVillageSavedData.forServer(level.getServer()).ownsResourceZone(level.dimension().identifier().toString(), zone.id());
     }
 
@@ -82,6 +89,14 @@ final class WildResourceSearch {
     }
 
     Match request(ServerLevel level, Villager worker, List<WorkOrder> orders) {
+        return request(level, worker, orders, null);
+    }
+
+    boolean pending(Villager worker) {
+        return waiting.containsKey(worker.getUUID());
+    }
+
+    Match request(ServerLevel level, Villager worker, List<WorkOrder> orders, Match plot) {
         var home = home(level, worker);
         if (home == null || orders.isEmpty()) return null;
         long now = level.getGameTime();
@@ -89,7 +104,10 @@ final class WildResourceSearch {
         if (cooldown.getOrDefault(id, 0L) > now) return null;
         var s = waiting.get(id);
         if (s == null || !s.home.equals(home) || !s.orders.equals(orders)) {
-            s = new Sweep(home, orders);
+            var forest = orders.getFirst().professionId().equals("totem:lumberjack")
+                    ? new LumberjackSearch(worker, home, orders, dev.totem.villagers.inventory.VillagerWorkInventorySavedData
+                            .forServer(level.getServer()).inventory(id), plot) : null;
+            s = new Sweep(home, orders, forest);
             waiting.put(id, s);
         }
         s.lastRequest = now;
@@ -98,10 +116,25 @@ final class WildResourceSearch {
         return s.found;
     }
 
-    boolean reserve(ServerLevel level, Villager worker, BlockPos pos) {
+    // A tree can pass the safety checks yet fail to yield a replacement sapling.
+    // Give the forester a chance to use the plot or another tree before retrying it.
+    void deferTree(Villager worker, BlockPos pos, long now) {
+        visits.put(worker.getUUID(), new Visit(pos.immutable(), now + 200));
+    }
+
+    boolean unavailableTree(Villager worker, BlockPos pos, long now) {
+        var last = visits.get(worker.getUUID());
+        return last != null && last.retryAt > now && last.site.equals(pos) || claimedByOther(worker, pos, now);
+    }
+
+    private boolean claimedByOther(Villager worker, BlockPos pos, long now) {
         var claim = claims.get(pos);
+        return claim != null && claim.expires > now && !claim.owner.equals(worker.getUUID());
+    }
+
+    boolean reserve(ServerLevel level, Villager worker, BlockPos pos) {
         long now = level.getGameTime();
-        if (claim != null && claim.expires > now && !claim.owner.equals(worker.getUUID())) return false;
+        if (claimedByOther(worker, pos, now)) return false;
         claims.put(pos, new Lease(worker.getUUID(), now + 80));
         return true;
     }
@@ -144,6 +177,20 @@ final class WildResourceSearch {
                 || !LoadedVillagerCache.workTime(level, worker)) return;
         waiting.put(entry.getKey(), s);
         if (s.found != null) return;
+        if (s.forest != null) {
+            var stock = dev.totem.villagers.inventory.VillagerWorkInventorySavedData.forServer(level.getServer()).inventory(worker.getUUID());
+            s.forest.step(level, worker, stock, this);
+            if (!s.forest.finished()) return;
+            var choice = s.forest.choice();
+            if (choice == null || !reserve(level, worker, choice.match().pos())) {
+                waiting.remove(entry.getKey());
+                if (choice == null) cooldown.put(entry.getKey(), now + 120);
+                return;
+            }
+            s.found = choice.match();
+            if (choice.path() != null) routes.put(entry.getKey(), new Route(s.found.pos(), choice.from(), choice.path(), now + 40));
+            return;
+        }
         if (!s.recalled) {
             s.recalled = true;
             var known = new java.util.ArrayList<BlockPos>();
@@ -184,8 +231,7 @@ final class WildResourceSearch {
             if (dx * dx + dz * dz > s.radius * s.radius) return;
             var chunk = level.getChunkSource().getChunkNow(at.x(), at.z());
             if (chunk == null) return;
-            s.cells = s.orders.getFirst().professionId().equals("totem:miner") ? NaturalStoneFaces.indexed(chunk).iterator()
-                    : NaturalWorkTrees.trees(chunk).stream().map(NaturalWorkTrees.Tree::base).iterator();
+            s.cells = NaturalStoneFaces.indexed(chunk).iterator();
         }
         var stock = dev.totem.villagers.inventory.VillagerWorkInventorySavedData.forServer(level.getServer()).inventory(worker.getUUID());
         for (int i = 0; i < 8 && s.cells.hasNext(); i++) {
