@@ -59,9 +59,12 @@ public class VillagerDayGameTest {
         h.onEachTick(() -> {
             var order = states.get(farmer.getUUID()).flatMap(s -> s.activeWork());
             if (meetingPath[0] != null && !resumed[0]) {
+                h.assertTrue(!LoadedVillagerCache.workTime(level, farmer), "Meeting did not interrupt work");
                 h.assertTrue(order.isPresent() && order.get().elapsedTicks() == 0, "Work progressed or vanished at meeting time");
                 h.assertTrue(brain.getMemory(MemoryModuleType.WALK_TARGET).orElse(null) == meeting
+                        && brain.getMemory(MemoryModuleType.PATH).orElse(null) == meetingPath[0]
                         && farmer.getNavigation().getPath() == meetingPath[0], "Work cancelled the meeting walk");
+                farmer.setNoAi(false);
                 resumed[0] = true;
                 h.setTime(3000);
             }
@@ -79,6 +82,9 @@ public class VillagerDayGameTest {
                 h.assertTrue(walked[0] || h.getTick() - diverted[0] <= 12, "Work did not take over the competing walk");
                 if (walked[0]) {
                     h.setTime(9001);
+                    // Pause vanilla AI only across this one END_SERVER_TICK callback. Otherwise
+                    // MoveToTargetSink can replace the injected path before we inspect the handoff.
+                    farmer.setNoAi(true);
                     brain.setMemory(MemoryModuleType.WALK_TARGET, meeting);
                     h.assertTrue(farmer.getNavigation().moveTo(start.getX() - 3.5, start.getY(), start.getZ() + .5, .5),
                             "Could not start the meeting walk");
