@@ -238,6 +238,19 @@ public final class LumberjackWoodcutterRuntimeGameTest {
                     && count(stock, Items.EMERALD) == 3 && count(stock, Items.OAK_LOG) == 10
                     && count(stock, Items.OAK_PLANKS) == 2 && count(stock, Items.STICK) == 0,
                     "Wrong live stick batch or payment " + stock.snapshot() + " buyer " + wallet.snapshot());
+
+            // Test pack yields just one plank per stripped birch log. Two visits must precede stick crafting.
+            stock.reserveExactMatchingItem(new ItemStack(Items.OAK_LOG, 10)).orElseThrow().commit();
+            stock.reserveExactMatchingItem(new ItemStack(Items.OAK_PLANKS, 2)).orElseThrow().commit();
+            stock.insertExact(new ItemStack(Items.STRIPPED_BIRCH_LOG, 2));
+            wallet.reserveExactMatchingItem(new ItemStack(Items.STICK, 8)).orElseThrow().commit();
+            wallet.insertExact(new ItemStack(Items.EMERALD, 2));
+            LumberjackWoodcutterRuntime.tickForGameTest(server);
+            require(h, count(stock, Items.BIRCH_PLANKS) == 1 && count(stock, Items.STICK) == 0, "Skipped small plank batch");
+            LumberjackWoodcutterRuntime.tickForGameTest(server);
+            LumberjackWoodcutterRuntime.tickForGameTest(server);
+            require(h, count(stock, Items.BIRCH_PLANKS) == 0 && count(stock, Items.STRIPPED_BIRCH_LOG) == 0
+                    && count(stock, Items.STICK) == 4, "Failed to combine two small plank batches");
             h.succeed();
         } finally {
             for (var worker : List.of(seller, buyer)) {

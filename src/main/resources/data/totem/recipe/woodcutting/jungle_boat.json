@@ -1,0 +1,9 @@
+{
+  "type": "totem:woodcutting",
+  "ingredient": "minecraft:jungle_planks",
+  "count": 5,
+  "result": {
+    "id": "minecraft:jungle_boat",
+    "count": 1
+  }
+}

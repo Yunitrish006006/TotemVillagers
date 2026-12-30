@@ -1,0 +1,9 @@
+{
+  "type": "totem:woodcutting",
+  "ingredient": "minecraft:dark_oak_planks",
+  "count": 3,
+  "result": {
+    "id": "minecraft:dark_oak_slab",
+    "count": 6
+  }
+}

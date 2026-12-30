@@ -1,0 +1,9 @@
+{
+  "type": "totem:woodcutting",
+  "ingredient": "minecraft:oak_planks",
+  "count": 5,
+  "result": {
+    "id": "minecraft:oak_boat",
+    "count": 1
+  }
+}

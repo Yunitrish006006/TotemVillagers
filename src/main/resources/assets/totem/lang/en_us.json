@@ -69,8 +69,6 @@
   "entity.totem.villager.guard": "Guard",
   "block.totem.woodcutter": "Woodcutter",
   "container.totem.woodcutter": "Woodcutter",
-  "gui.totem_villagers.woodcutter.no_recipe": "No valid wood recipe",
-  "gui.totem_villagers.woodcutter.selection": "%s/%s  •  %s input",
   "tag.item.totem.woodcutter_inputs": "Woodcutter inputs",
   "tag.item.totem.woodcutter_outputs": "Woodcutter outputs",
   "gui.totem_villagers.trade.stock": "Stock: %s/%s",

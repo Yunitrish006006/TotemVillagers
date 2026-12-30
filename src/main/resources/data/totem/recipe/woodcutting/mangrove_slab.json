@@ -1,0 +1,9 @@
+{
+  "type": "totem:woodcutting",
+  "ingredient": "minecraft:mangrove_planks",
+  "count": 3,
+  "result": {
+    "id": "minecraft:mangrove_slab",
+    "count": 6
+  }
+}

@@ -1,0 +1,9 @@
+{
+  "type": "totem:woodcutting",
+  "ingredient": "#minecraft:planks",
+  "count": 4,
+  "result": {
+    "id": "minecraft:crafting_table",
+    "count": 1
+  }
+}

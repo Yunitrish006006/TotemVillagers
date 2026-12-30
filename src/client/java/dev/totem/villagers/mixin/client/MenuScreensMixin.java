@@ -9,6 +9,7 @@ import net.minecraft.client.gui.screens.inventory.MenuAccess;
 import net.minecraft.core.WritableRegistry;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.MenuType;
+import net.minecraft.world.inventory.StonecutterMenu;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.gen.Invoker;
 import org.spongepowered.asm.mixin.injection.At;
@@ -27,7 +28,8 @@ abstract class MenuScreensMixin {
     @Inject(method = "bootstrap", at = @At("TAIL"))
     private static void totem$registerWoodcutterScreen(
             WritableRegistry<MenuScreens.ScreenConstructor<?, ?>> registry, CallbackInfo ci) {
-        MenuScreens.ScreenConstructor<WoodcutterMenu, WoodcutterScreen> factory = WoodcutterScreen::new;
+        MenuScreens.ScreenConstructor<StonecutterMenu, WoodcutterScreen> factory =
+                (menu, inventory, title) -> new WoodcutterScreen((WoodcutterMenu) menu, inventory, title);
         totem$register(registry, TotemVillagerMenus.WOODCUTTER, factory);
     }
 }

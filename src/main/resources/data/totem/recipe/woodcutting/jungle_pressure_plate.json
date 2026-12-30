@@ -1,0 +1,9 @@
+{
+  "type": "totem:woodcutting",
+  "ingredient": "minecraft:jungle_planks",
+  "count": 2,
+  "result": {
+    "id": "minecraft:jungle_pressure_plate",
+    "count": 1
+  }
+}

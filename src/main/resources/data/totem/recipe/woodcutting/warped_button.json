@@ -1,0 +1,9 @@
+{
+  "type": "totem:woodcutting",
+  "ingredient": "minecraft:warped_planks",
+  "count": 1,
+  "result": {
+    "id": "minecraft:warped_button",
+    "count": 1
+  }
+}

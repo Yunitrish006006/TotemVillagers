@@ -8,15 +8,21 @@ Work-backed trading is enabled by default on each world. Sell-side offers
 require stock made by a validated work order; legacy vanilla stock is never
 imported for free.
 
-## 0.1.44 · 安裝與操作
+## 0.1.45 · 安裝與操作
 
 [GitHub Releases](https://github.com/Yunitrish006006/TotemVillagers/releases) · [更新紀錄](CHANGELOG.md)
 
-在用戶端和伺服器使用 Minecraft 26.4、Java 25 以上及 Fabric Loader 0.20.1 以上。將對應的 Fabric API、[TotemCore 0.7.25](https://github.com/Yunitrish006006/TotemCore/releases/tag/v0.7.25)（相容範圍 `>=0.7.25 <0.8.0`）和 `totem-villagers-0.1.44.jar` 放入兩端的 `mods` 資料夾。TotemRemnant 為選配。
+在用戶端和伺服器使用 Minecraft 26.4、Java 25 以上及 Fabric Loader 0.20.1 以上。將對應的 Fabric API、[TotemCore 0.7.25](https://github.com/Yunitrish006006/TotemCore/releases/tag/v0.7.25)（相容範圍 `>=0.7.25 <0.8.0`）和 `totem-villagers-0.1.45.jar` 放入兩端的 `mods` 資料夾。TotemRemnant 為選配。
 
 1. 對村民按右鍵查看目前目標。商品來自實際生產，工坊會先保留下一批原料。
 2. 缺貨時先查村民的原料與工作區。村民在鐘旁談妥的交易，要等當地市場完成交貨才會增加庫存。
 3. 管理員可用 `/totemvillagers mode status` 查詢目前模式，或用 `/totemvillagers work-zone status <村民 UUID>` 檢查工作區。
+
+## 使用切木機
+
+放入原木或木板後，點選原版切石機介面中的成品圖示。輸入格下方的數字表示每次消耗量，紅色表示材料不足。按住 Shift 點選成品可快速移到背包。
+
+切木機與伐木工共用獨立的 `totem:woodcutting` 配方。資料包可在 `data/<命名空間>/recipe/woodcutting/` 新增配方，也能用相同檔案路徑覆蓋內建配方。原版工作台或切石機的配方變更不會跟著改變切木機。
 
 ## 村民如何上工
 
@@ -401,23 +407,36 @@ other work material into their personal inventory.
 
 ### Woodcutter
 
-`totem:woodcutter` is a Lumberjack-themed, Stonecutter-style wood-processing
-station. Craft it with five planks and one iron ingot, place it, add one kind of
-wood input, then select an available result with the arrow controls and take it
-from the output slot.
+Craft a `totem:woodcutter` with five planks and an iron ingot. Its native
+stonecutter screen shows a scrollable grid of wood products. Select a product
+to see its cost below the input slot. Red means more material is needed.
+Shift-click moves complete batches to the inventory.
 
-The station never uses a static conversion list. For each selection it checks
-the live server player-crafting registry, including the original recipe layout,
-the exact number of inputs, the produced stack and crafting remainders. A data
-pack that removes or changes a normal player recipe therefore immediately
-removes or changes the matching Woodcutter selection as well. Its accepted
-inputs and results are data tags: `totem:woodcutter_inputs` and
-`totem:woodcutter_outputs`.
+Players and lumberjacks use the same independent `totem:woodcutting` recipes.
+The server synchronizes this recipe type to clients and validates the selected
+conversion before each craft. Changing a crafting or stonecutting recipe has
+no effect on the woodcutter. Data packs can replace a built-in recipe using its
+exact path or add one under their own namespace. For example, the default
+`data/totem/recipe/woodcutting/stick.json` contains the following recipe.
+
+```json
+{
+  "type": "totem:woodcutting",
+  "ingredient": "#minecraft:planks",
+  "count": 2,
+  "result": { "id": "minecraft:stick", "count": 4 }
+}
+```
+
+The ingredient can be an item or item tag. Input count defaults to one and must
+fit in one stack. Add new materials and products to the `totem:woodcutter_inputs`
+and `totem:woodcutter_outputs` item tags respectively. Use `/reload` to apply
+server data pack changes.
 
 A loaded Lumberjack also uses a reachable Woodcutter automatically when a
 nearby loaded villager has a genuine missing workshop material that one of the
 Lumberjack's current wood inputs can make. It walks to the station, rechecks
-the same live player recipe, and atomically exchanges the exact input count for
+the same live woodcutting recipe, and atomically exchanges the exact input count for
 the real output in its own 27-slot inventory. No demand, unloaded or unreachable
 station, full inventory, or changed recipe leaves the gathered wood untouched.
 The result is material available to the existing village logistics system, not

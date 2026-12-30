@@ -1,0 +1,9 @@
+{
+  "type": "totem:woodcutting",
+  "ingredient": "minecraft:stripped_cherry_log",
+  "count": 6,
+  "result": {
+    "id": "minecraft:cherry_shelf",
+    "count": 6
+  }
+}

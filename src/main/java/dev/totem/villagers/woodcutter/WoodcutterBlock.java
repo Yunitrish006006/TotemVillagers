@@ -18,7 +18,7 @@ import net.minecraft.world.level.block.state.BlockState;
 /**
  * A wooden counterpart to the Stonecutter. Its layout and interaction retain
  * the compact single-input workflow, while its outputs are always checked
- * against the server's current crafting recipe registry.
+ * against the server's current woodcutting registry.
  */
 public final class WoodcutterBlock extends StonecutterBlock {
     private static final Component TITLE = Component.translatable("container.totem.woodcutter");
