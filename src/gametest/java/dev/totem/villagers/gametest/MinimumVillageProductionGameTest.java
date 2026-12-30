@@ -1,12 +1,11 @@
 package dev.totem.villagers.gametest;
 
+import dev.totem.villagers.config.WorkBackedTradingMode;
+import dev.totem.villagers.config.WorkBackedTradingSettingsSavedData;
 import dev.totem.villagers.content.TotemVillagerBlocks;
 import dev.totem.villagers.inventory.VillagerWorkInventory;
 import dev.totem.villagers.inventory.VillagerWorkInventorySavedData;
 import dev.totem.villagers.needs.VillagerNutrition;
-import dev.totem.villagers.runtime.VillagerFarmerWorkRuntime;
-import dev.totem.villagers.runtime.VillagerSpecialistProfessionRuntime;
-import dev.totem.villagers.runtime.VillagerWorldWorkRuntime;
 import dev.totem.villagers.work.WorkOrder;
 import dev.totem.villagers.work.WorkOrderDefinitions;
 import dev.totem.villagers.work.VillagerWorkSavedData;
@@ -207,13 +206,19 @@ public final class MinimumVillageProductionGameTest {
         }
     }
 
-    @GameTest(maxTicks = 300)
+    @GameTest(environment = "totem:founding_work", maxTicks = 300)
     public void autonomousRuntimesNavigateAndProduceForAllThreeFoundingRoles(GameTestHelper helper) {
         ServerLevel level = helper.getLevel();
         var server = level.getServer();
         WorkerAssignmentSavedData assignments = WorkerAssignmentSavedData.forServer(server);
         VillagerWorkInventorySavedData inventories = VillagerWorkInventorySavedData.forServer(server);
 
+        // Exercise production tick ownership in isolation from tests that disable work globally.
+        helper.setTime(3000);
+        var settings = WorkBackedTradingSettingsSavedData.forServer(server);
+        var previous = settings.settings().mode();
+        helper.runBeforeTestEnd(() -> settings.setMode(previous));
+        settings.setMode(WorkBackedTradingMode.ENFORCED);
         BlockPos composter = helper.absolutePos(new BlockPos(1, 2, 1));
         BlockPos crop = helper.absolutePos(new BlockPos(6, 2, 1));
         BlockPos furnace = helper.absolutePos(new BlockPos(1, 2, 3));
@@ -268,9 +273,6 @@ public final class MinimumVillageProductionGameTest {
             // exercising the production scheduler and navigation below.
             ensureProfession(farmer, "minecraft:farmer");
             farmer.getBrain().setMemory(MemoryModuleType.JOB_SITE, GlobalPos.of(level.dimension(), composter));
-            VillagerSpecialistProfessionRuntime.reconcileForGameTest(server);
-            VillagerFarmerWorkRuntime.tickForGameTest(server);
-            VillagerWorldWorkRuntime.tickForGameTest(server);
             int wheatCount = count(farmerInventory, Items.WHEAT);
             int cobblestoneCount = count(minerInventory, Items.COBBLESTONE);
             int logCount = count(lumberjackInventory, Items.OAK_LOG);
