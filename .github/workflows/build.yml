@@ -102,8 +102,11 @@ jobs:
           icds=(/usr/share/vulkan/icd.d/lvp_icd*.json)
           test -f "${icds[0]}"
           export VK_DRIVER_FILES="${icds[0]}" VK_ICD_FILENAMES="${icds[0]}"
-          xvfb-run -a vulkaninfo --summary
-          python3 scripts/test-head-status-tracking.py -PtotemCoreJar="$CORE_JAR" -PtotemRemnantJar="$REMNANT_JAR"
+          # Keep X11 alive between Vulkan surface probes and both client connections.
+          xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" bash -euo pipefail -c '
+            vulkaninfo --summary
+            python3 scripts/test-head-status-tracking.py -PtotemCoreJar="$CORE_JAR" -PtotemRemnantJar="$REMNANT_JAR"
+          '
 
       - name: Verify server-opened woodcutter screen
         env:
