@@ -16,15 +16,20 @@ import net.minecraft.world.level.chunk.ChunkAccess;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 
 /** Records actual feature placements. Never guess provenance from a building's shape. */
 public final class NaturalWorkTrees {
-    public record Tree(Block log, List<BlockPos> logs, BlockPos leaf) {
+    public record Tree(Block log, List<BlockPos> logs, BlockPos leaf, Optional<BlockPos> plantedAt) {
+        public Tree(Block log, List<BlockPos> logs, BlockPos leaf) {
+            this(log, logs, leaf, Optional.empty());
+        }
         static final Codec<Tree> CODEC = RecordCodecBuilder.create(i -> i.group(
                 BuiltInRegistries.BLOCK.byNameCodec().fieldOf("log").forGetter(Tree::log),
                 BlockPos.CODEC.listOf(2, 48).fieldOf("logs").forGetter(Tree::logs),
-                BlockPos.CODEC.fieldOf("leaf").forGetter(Tree::leaf)).apply(i, Tree::new));
+                BlockPos.CODEC.fieldOf("leaf").forGetter(Tree::leaf),
+                BlockPos.CODEC.optionalFieldOf("planted_at").forGetter(Tree::plantedAt)).apply(i, Tree::new));
         public BlockPos base() { return logs.getFirst(); }
     }
 
@@ -88,7 +93,9 @@ public final class NaturalWorkTrees {
                             && fruit.getValue(net.minecraft.world.level.block.MangrovePropaguleBlock.HANGING)
                             && fruit.getValue(net.minecraft.world.level.block.MangrovePropaguleBlock.AGE) == 4 ? 0 : 1;
                 }).thenComparingDouble(top::distSqr)).orElse(null);
-        if (leaf != null) add(chunk, new Tree(species, List.copyOf(logs), leaf.immutable()));
+        // A mangrove trunk can start above and to the side of its propagule.
+        var planting = Optional.ofNullable(ForesterGrowthContext.SITE.get()).map(site -> site.pos().immutable());
+        if (leaf != null) add(chunk, new Tree(species, List.copyOf(logs), leaf.immutable(), planting));
     }
 
     static void add(ChunkAccess chunk, Tree tree) {

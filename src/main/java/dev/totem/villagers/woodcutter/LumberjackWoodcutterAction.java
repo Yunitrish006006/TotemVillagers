@@ -32,7 +32,11 @@ public final class LumberjackWoodcutterAction {
         if (input == null || !WoodcutterRecipes.acceptsInput(input)) {
             return false;
         }
-        WoodcutterRecipes.Match live = WoodcutterRecipes.matching(level, input).stream()
+        var grid = selected.input();
+        var matches = grid.width() == 1 && grid.height() <= 2
+                ? WoodcutterRecipes.column(level, input, selected.inputCount()).stream()
+                : WoodcutterRecipes.matching(level, input).stream();
+        WoodcutterRecipes.Match live = matches
                 .filter(match -> match.id().equals(selected.id()))
                 .filter(match -> match.inputCount() == selected.inputCount())
                 .filter(match -> ItemStack.matches(match.output(), selected.output()))

@@ -81,6 +81,24 @@ public final class LumberjackWorldWorkAction {
         var leaf = tree.leaf();
         if (!WorldWorkPermissions.mayUseHouseholdLand(level, worker, leaf)
                 || !level.getBlockState(leaf).is(tree.log() == Blocks.OAK_LOG ? Blocks.OAK_LEAVES : Blocks.MANGROVE_LEAVES)) return null;
+        for (var log : tree.logs()) {
+            for (var direction : net.minecraft.core.Direction.values()) {
+                var side = log.relative(direction);
+                if (!level.isLoaded(side)) return null;
+                var neighbor = level.getBlockState(side);
+                if (neighbor.hasBlockEntity() || neighbor.getBlock() instanceof net.minecraft.world.level.block.FallingBlock
+                        || neighbor.getBlock() instanceof net.minecraft.world.level.block.LadderBlock
+                        || neighbor.getBlock() instanceof net.minecraft.world.level.block.TorchBlock
+                        || neighbor.getBlock() instanceof net.minecraft.world.level.block.WallTorchBlock
+                        || neighbor.getBlock() instanceof net.minecraft.world.level.block.FaceAttachedHorizontalDirectionalBlock
+                        || neighbor.getBlock() instanceof net.minecraft.world.level.block.RailBlock
+                        || neighbor.isSignalSource()) return null;
+            }
+        }
+        var fruit = leaf.below();
+        var state = level.getBlockState(fruit);
+        if (state.is(Blocks.MANGROVE_PROPAGULE) && state.getValue(net.minecraft.world.level.block.MangrovePropaguleBlock.HANGING)
+                && !WorldWorkPermissions.mayUseHouseholdLand(level, worker, fruit)) return null;
         if (replacement.defaultBlockState().canSurvive(level, base)) return base;
         for (int down = 0; down <= 8; down++) {
             for (var pos : BlockPos.betweenClosed(base.offset(-1, -down, -1), base.offset(1, -down, 1))) {
@@ -104,26 +122,11 @@ public final class LumberjackWorldWorkAction {
         var replacement = BuiltInRegistries.BLOCK.getValue(Identifier.parse(order.worldReplantBlockId()));
         var site = wildPlantingSite(level, worker, tree, replacement);
         if (site == null) return false;
-        for (var log : tree.logs()) {
-            for (var direction : net.minecraft.core.Direction.values()) {
-                var side = log.relative(direction);
-                if (!level.isLoaded(side)) return false;
-                var neighbor = level.getBlockState(side);
-                if (neighbor.hasBlockEntity() || neighbor.getBlock() instanceof net.minecraft.world.level.block.FallingBlock
-                        || neighbor.getBlock() instanceof net.minecraft.world.level.block.LadderBlock
-                        || neighbor.getBlock() instanceof net.minecraft.world.level.block.TorchBlock
-                        || neighbor.getBlock() instanceof net.minecraft.world.level.block.WallTorchBlock
-                        || neighbor.getBlock() instanceof net.minecraft.world.level.block.FaceAttachedHorizontalDirectionalBlock
-                        || neighbor.getBlock() instanceof net.minecraft.world.level.block.RailBlock
-                        || neighbor.isSignalSource()) return false;
-            }
-        }
         var canopy = new ArrayList<BlockPos>();
         canopy.add(tree.leaf());
         var fruit = tree.leaf().below();
         var state = level.getBlockState(fruit);
         if (state.is(Blocks.MANGROVE_PROPAGULE) && state.getValue(net.minecraft.world.level.block.MangrovePropaguleBlock.HANGING)) {
-            if (!WorldWorkPermissions.mayUseHouseholdLand(level, worker, fruit)) return false;
             canopy.add(fruit);
         }
         return harvest(level, worker, null, tree.base(), order, inventory, tree.logs(), canopy, site, tree);
@@ -201,6 +204,8 @@ public final class LumberjackWorldWorkAction {
         }
         dev.totem.villagers.trade.GatheredMaterialTrades.recordProducts(lumberjack, returns);
         if (wild != null) NaturalWorkTrees.planted(level.getChunkAt(site), site);
+        dev.totem.villagers.runtime.VillagerWorkMemory.planted(lumberjack,
+                net.minecraft.core.GlobalPos.of(level.dimension(), site.immutable()));
         lumberjack.swing(InteractionHand.MAIN_HAND, SwingAnimation.DEFAULT, false);
         lumberjack.playWorkSound();
         return true;

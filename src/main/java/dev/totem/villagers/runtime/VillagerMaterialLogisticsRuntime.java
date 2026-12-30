@@ -23,7 +23,8 @@ import java.util.UUID;
 
 /**
  * Loaded, local material purchases between villagers. A buyer must pay the
- * exact emerald result of its own current vanilla purchase offer, while the
+ * exact result of its live buy offer (or the local workshop rate for plain
+ * sticks from a lumberjack when there is no stick buy row), while the
  * supplier must physically hold that offer's full, unreserved input batch.
  * This never mints material or currency and a data-pack offer change takes
  * effect immediately.
@@ -99,8 +100,7 @@ public final class VillagerMaterialLogisticsRuntime {
             return;
         }
         var exact = ingredients.get(missing.get().itemId());
-        Optional<MaterialPurchase> purchase = purchaseFor(recipient, missing.orElseThrow(), exact,
-                recipientInventory.countMatchingItem(new ItemStack(Items.EMERALD)));
+        Optional<MaterialPurchase> purchase = workshopPurchase(recipient, missing.orElseThrow(), exact, recipientInventory);
         if (purchase.isEmpty()) {
             reportShortage(level, recipient, missing.orElseThrow(), exact);
             return;
@@ -112,6 +112,7 @@ public final class VillagerMaterialLogisticsRuntime {
                 .filter(candidate -> candidate != recipient && VillagerWorkNeeds.canWork(candidate)
                         && VillageWorkshopApprenticeship.available(level, candidate))
                 .filter(candidate -> recipient.distanceToSqr(candidate) <= SEARCH_RANGE_SQUARED)
+                .filter(candidate -> !rate.localSticks() || LumberjackWoodcutterRuntime.serves(level, candidate, recipient))
                 .map(candidate -> supplierFor(level, candidate, inventories, missing.orElseThrow(), rate,
                         demands.getOrDefault(candidate.getUUID(), Optional.empty())))
                 .flatMap(Optional::stream)
@@ -187,8 +188,30 @@ public final class VillagerMaterialLogisticsRuntime {
                 : Optional.empty();
     }
 
+    static boolean needsStickLot(ServerLevel level, Villager buyer, VillagerWorkInventory wallet, WorkOrder order,
+                                  VillagerWorkInventory seller) {
+        var exact = VillagerWorkshopRuntime.exactIngredients(order, buyer.getOffers(), level);
+        return firstMissingIngredient(wallet, order, exact).filter(need -> need.itemId().equals("minecraft:stick"))
+                .flatMap(need -> workshopPurchase(buyer, need, exact.get(need.itemId()), wallet))
+                .map(MaterialPurchase::material)
+                .filter(lot -> ItemStack.isSameItemSameComponents(lot, new ItemStack(Items.STICK)))
+                .filter(lot -> seller.countMatchingItem(lot) < lot.getCount()).isPresent();
+    }
+
+    private static Optional<MaterialPurchase> workshopPurchase(Villager buyer, ItemAmount need, ItemStack exact, VillagerWorkInventory stock) {
+        int funds = stock.countMatchingItem(new ItemStack(Items.EMERALD));
+        var quoted = purchaseFor(buyer, need, exact, funds);
+        if (quoted.isPresent() || funds < 1 || !need.itemId().equals("minecraft:stick")) return quoted;
+        var lot = new ItemStack(Items.STICK, WorkshopLocalMarket.STICK_LOT);
+        // Never undercut a live, exhausted, variant-specific or unaffordable buy row.
+        if (exact != null && !ItemStack.isSameItemSameComponents(exact, lot)
+                || buyer.getOffers().stream().anyMatch(o -> o.getBaseCostA().is(Items.STICK) || o.getCostB().is(Items.STICK)))
+            return Optional.empty();
+        return Optional.of(new MaterialPurchase(need.itemId(), lot, 1, true));
+    }
+
     /**
-     * The recipient's live vanilla buy offer is the sole material price authority.
+     * Resolve a vanilla buy offer without changing its price or batch size.
      * Only a single material cost paid out as pure emeralds is safe for an
      * autonomous transaction; side inputs stay player-facing rather than being
      * silently invented or selected by the runtime.
@@ -249,7 +272,10 @@ public final class VillagerMaterialLogisticsRuntime {
         }
     }
 
-    record MaterialPurchase(String materialId, ItemStack material, int emeraldPrice) {
+    record MaterialPurchase(String materialId, ItemStack material, int emeraldPrice, boolean localSticks) {
+        MaterialPurchase(String materialId, ItemStack material, int emeraldPrice) {
+            this(materialId, material, emeraldPrice, false);
+        }
     }
 
     private record Supplier(Villager villager, VillagerWorkInventory inventory) {
