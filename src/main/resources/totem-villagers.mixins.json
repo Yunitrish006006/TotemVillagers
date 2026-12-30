@@ -22,6 +22,9 @@
     "StructureTemplateManagerMixin",
     "StructureTemplatePaletteAccessor",
     "VillagerBreedingEndowmentMixin",
+    "VillagerWorkBehaviorMixin",
+    "ResetProfessionMixin",
+    "MinerFurnaceMemoryMixin",
     "VillagerSpecialistProfessionMixin",
     "VillagerSpecialistTradeInteractionMixin",
     "VillagerWorkInventoryDeathMixin"

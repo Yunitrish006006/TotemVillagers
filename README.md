@@ -8,15 +8,25 @@ Work-backed trading is enabled by default on each world. Sell-side offers
 require stock made by a validated work order; legacy vanilla stock is never
 imported for free.
 
-## 0.1.42 · 安裝與操作
+## 0.1.43 · 安裝與操作
 
 [GitHub Releases](https://github.com/Yunitrish006006/TotemVillagers/releases) · [更新紀錄](CHANGELOG.md)
 
-在用戶端和伺服器使用 Minecraft 26.4、Java 25 以上及 Fabric Loader 0.20.1 以上。將對應的 Fabric API、[TotemCore 0.7.25](https://github.com/Yunitrish006006/TotemCore/releases/tag/v0.7.25)（相容範圍 `>=0.7.25 <0.8.0`）和 `totem-villagers-0.1.42.jar` 放入兩端的 `mods` 資料夾。TotemRemnant 為選配。
+在用戶端和伺服器使用 Minecraft 26.4、Java 25 以上及 Fabric Loader 0.20.1 以上。將對應的 Fabric API、[TotemCore 0.7.25](https://github.com/Yunitrish006006/TotemCore/releases/tag/v0.7.25)（相容範圍 `>=0.7.25 <0.8.0`）和 `totem-villagers-0.1.43.jar` 放入兩端的 `mods` 資料夾。TotemRemnant 為選配。
 
 1. 對村民按右鍵查看目前目標。商品來自實際生產，工坊會先保留下一批原料。
 2. 缺貨時先查村民的原料與工作區。村民在鐘旁談妥的交易，要等當地市場完成交貨才會增加庫存。
 3. 管理員可用 `/totemvillagers mode status` 查詢目前模式，或用 `/totemvillagers work-zone status <村民 UUID>` 檢查工作區。
+
+## 村民如何上工
+
+礦工使用普通熔爐。村莊自動招募時會先找可用的熔爐，手動分派的礦工則會在指定礦區內認領熔爐。缺少可用熔爐時不會採礦。伐木工依林區尋找樹木，需要加工木材時才使用切木機。單獨放置這些方塊不會讓村民自動轉職。
+
+Villagers run work orders through their own Minecraft Brain. Workers with a job site use the WORK activity.
+During scheduled work hours, a miner can claim a furnace and a lumberjack can work a forest from IDLE.
+Housed adults without a profession can also tend a starter field or fish during those hours.
+Meetings, rest, danger and trading interrupt work. Disabling AI pauses these actions.
+The server checks tools, supplies, permissions and targets before committing each order.
 
 ## Meetings and production-based sales
 

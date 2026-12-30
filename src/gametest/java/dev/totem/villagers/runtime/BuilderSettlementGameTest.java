@@ -131,7 +131,9 @@ public final class BuilderSettlementGameTest {
         }
         var role = mine ? "totem:miner" : "totem:lumberjack";
         var candidate = resident(h, role, anchor.offset(-1,0,2), anchor.offset(-4,0,2));
-        var supplier = resident(h, role, anchor.offset(-2,0,1), anchor.offset(-4,0,4));
+        var supplier = resident(h, role, anchor.offset(-2,0,1), anchor.offset(-4,0,4), false);
+        // Keep the supplier beside its resource, with the actual work Brain running.
+        supplier.getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.MOVEMENT_SPEED).setBaseValue(0);
         var farmer = resident(h, "minecraft:farmer", anchor.offset(0,0,-3), anchor.offset(-4,0,-2));
         var residents = List.of(candidate, supplier, farmer);
         var owner = UUID.randomUUID();
@@ -232,6 +234,7 @@ public final class BuilderSettlementGameTest {
         v.setVillagerData(v.getVillagerData().withProfession(BuiltInRegistries.VILLAGER_PROFESSION.wrapAsHolder(
                 BuiltInRegistries.VILLAGER_PROFESSION.getValue(Identifier.parse(role)))));
         v.setVillagerDataFinalized(true);
+        if (!fixed) v.refreshBrain(level);
         var bed = BuiltInRegistries.BLOCK.getValue(Identifier.parse("minecraft:red_bed")).defaultBlockState().setValue(BedBlock.FACING,Direction.NORTH);
         level.setBlock(home.south(),bed.setValue(BedBlock.PART,BedPart.FOOT),2);
         level.setBlock(home,bed.setValue(BedBlock.PART,BedPart.HEAD),2);

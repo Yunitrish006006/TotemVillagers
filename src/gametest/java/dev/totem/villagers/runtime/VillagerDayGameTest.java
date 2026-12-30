@@ -48,6 +48,9 @@ public class VillagerDayGameTest {
         long[] diverted = {-1};
         boolean[] walked = {false};
         boolean[] resumed = {false};
+        long[] frozenAt = {-1};
+        int[] elapsed = {0};
+        boolean[] restarted = {false};
         var meeting = new WalkTarget(start.west(4), .5F, 0);
         Path[] meetingPath = {null};
         h.runBeforeTestEnd(() -> {
@@ -68,7 +71,29 @@ public class VillagerDayGameTest {
                 resumed[0] = true;
                 h.setTime(3000);
             }
+            if (frozenAt[0] >= 0 && !restarted[0]) {
+                h.assertTrue(order.isPresent() && order.get().elapsedTicks() == elapsed[0]
+                        && stock.countMatchingItem(new ItemStack(Items.WHEAT)) == 3,
+                        "Work progressed with the Brain disabled during work hours");
+                if (h.getTick() - frozenAt[0] >= 50) {
+                    farmer.setNoAi(false);
+                    farmer.refreshBrain(level);
+                    restarted[0] = true;
+                }
+                return;
+            }
             if (order.isEmpty()) return;
+            int progress = order.get().elapsedTicks();
+            h.assertTrue(progress <= elapsed[0] + 1, "Multiple work steps in one tick");
+            elapsed[0] = progress;
+            if (resumed[0] && frozenAt[0] < 0 && progress > 0) {
+                h.assertTrue(brain.isActive(Activity.WORK) && brain.getRunningBehaviors().stream()
+                        .anyMatch(b -> b instanceof VillagerWorkBehavior && b.debugString().equals("totem:craft")),
+                        "Bread did not progress under the workshop behavior");
+                farmer.setNoAi(true);
+                frozenAt[0] = h.getTick();
+                return;
+            }
             if (diverted[0] < 0) {
                 diverted[0] = h.getTick();
                 brain.setMemory(MemoryModuleType.WALK_TARGET, distraction);
@@ -95,11 +120,46 @@ public class VillagerDayGameTest {
         });
         h.succeedWhen(() -> {
             h.assertTrue(resumed[0], "Worker never yielded to the meeting walk");
+            h.assertTrue(restarted[0], "Expected a partially completed order to survive a Brain restart");
             h.assertTrue(VillageWorktable.atTable(level, farmer), "Worker did not return to the table from "
                     + farmer.blockPosition().subtract(start) + " during " + brain.getActiveNonCoreActivity());
             h.assertTrue(stock.countMatchingItem(new ItemStack(Items.WHEAT)) == 0
                     && stock.countMatchingItem(new ItemStack(Items.BREAD)) == 1, "Expected one completed bread order");
         });
+    }
+
+    @GameTest(environment = "totem:work_enchanting", structure = "totem:river_households", maxTicks = 300)
+    public void experiencedLibrarianCanUseAnEnchantingTableWithoutALectern(GameTestHelper h) {
+        h.setTime(3000);
+        var level = h.getLevel();
+        var server = level.getServer();
+        var mode = WorkBackedTradingSettingsSavedData.forServer(server);
+        var previous = mode.settings().mode();
+        mode.setMode(WorkBackedTradingMode.ENFORCED);
+        var stand = h.absolutePos(new BlockPos(6, 6, 6));
+        level.setBlockAndUpdate(stand.below(), Blocks.STONE.defaultBlockState());
+        level.setBlockAndUpdate(stand.east(), Blocks.ENCHANTING_TABLE.defaultBlockState());
+        var librarian = BuilderSettlementGameTest.resident(h, "minecraft:librarian", stand, stand.west(2), false);
+        librarian.setVillagerData(librarian.getVillagerData().withLevel(5));
+        librarian.getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.MOVEMENT_SPEED).setBaseValue(0);
+        var stock = VillagerWorkInventorySavedData.forServer(server).inventory(librarian.getUUID());
+        stock.insertExact(new ItemStack(Items.BOOK));
+        stock.insertExact(new ItemStack(Items.LAPIS_LAZULI, 3));
+        boolean[] enchanting = {false};
+        h.runBeforeTestEnd(() -> {
+            VillagerWorkSavedData.forServer(server).remove(librarian.getUUID());
+            VillagerWorkInventorySavedData.forServer(server).drain(librarian.getUUID());
+            librarian.discard();
+            mode.setMode(previous);
+        });
+        h.onEachTick(() -> {
+            var brain = librarian.getBrain();
+            if (brain.isActive(Activity.IDLE) && !brain.hasMemoryValue(MemoryModuleType.JOB_SITE)
+                    && brain.getRunningBehaviors().stream().anyMatch(b -> b instanceof VillagerWorkBehavior
+                    && b.debugString().equals("totem:enchant"))) enchanting[0] = true;
+        });
+        h.succeedWhen(() -> h.assertTrue(enchanting[0] && stock.snapshot().stream().anyMatch(s -> s.is(Items.ENCHANTED_BOOK))
+                && stock.countMatchingItem(new ItemStack(Items.BOOK)) == 0, "Expected a book enchanted without a lectern"));
     }
 
     @GameTest(environment = "totem:villager_day", structure = "totem:river_households", maxTicks = 1300)

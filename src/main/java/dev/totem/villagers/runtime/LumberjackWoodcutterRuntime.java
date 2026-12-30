@@ -1,20 +1,16 @@
 package dev.totem.villagers.runtime;
 
-import dev.totem.villagers.config.WorkBackedTradingMode;
-import dev.totem.villagers.config.WorkBackedTradingSettingsSavedData;
 import dev.totem.villagers.content.TotemVillagerBlocks;
 import dev.totem.villagers.inventory.VillagerWorkInventory;
 import dev.totem.villagers.inventory.VillagerWorkInventorySavedData;
 import dev.totem.villagers.needs.VillagerWorkNeeds;
 import dev.totem.villagers.work.ItemAmount;
-import dev.totem.villagers.work.VillagerWorkSavedData;
 import dev.totem.villagers.worker.BlockCoordinate;
 import dev.totem.villagers.worker.WorkerAssignmentSavedData;
 import dev.totem.villagers.woodcutter.LumberjackWoodcutterAction;
 import dev.totem.villagers.woodcutter.WoodcutterRecipes;
 import dev.totem.villagers.worldgen.GeneratedVillageSavedData;
 import dev.totem.villagers.worldgen.GeneratedVillageState;
-import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.server.MinecraftServer;
@@ -35,7 +31,6 @@ import java.util.Set;
  * remain in the worker's persistent personal inventory.
  */
 public final class LumberjackWoodcutterRuntime {
-    private static final long PROCESS_INTERVAL_TICKS = 20L;
     private static final int STATION_RADIUS = 16;
     private static final int STATION_VERTICAL_RADIUS = 4;
     private static final int STATION_MAX_CHECKS = 5_000;
@@ -46,59 +41,34 @@ public final class LumberjackWoodcutterRuntime {
     private LumberjackWoodcutterRuntime() {
     }
 
-    public static void register() {
-        ServerTickEvents.END_SERVER_TICK.register(LumberjackWoodcutterRuntime::tick);
-    }
-
-    /** Public only for GameTests; production runs the same work once each second. */
     public static void tickForGameTest(MinecraftServer server) {
-        process(server);
-    }
-
-    private static void tick(MinecraftServer server) {
-        if (WorkBackedTradingSettingsSavedData.forServer(server).settings().mode() != WorkBackedTradingMode.ENFORCED
-                || server.overworld().getGameTime() % PROCESS_INTERVAL_TICKS != 0L) {
-            return;
-        }
-        process(server);
-    }
-
-    private static void process(MinecraftServer server) {
-        VillagerWorkInventorySavedData inventories = VillagerWorkInventorySavedData.forServer(server);
-        VillagerWorkSavedData workStates = VillagerWorkSavedData.forServer(server);
-        WorkerAssignmentSavedData assignments = WorkerAssignmentSavedData.forServer(server);
-        List<GeneratedVillageState> generatedVillages = GeneratedVillageSavedData.forServer(server).snapshot();
         for (ServerLevel level : server.getAllLevels()) {
-            List<? extends Villager> villagers = LoadedVillagerCache.workers(level);
-            for (Villager lumberjack : villagers) {
-                if (!isLumberjack(lumberjack) || !VillagerWorkNeeds.canWork(lumberjack)
-                        || workStates.getOrCreate(lumberjack.getUUID()).activeWork().isPresent()) {
-                    continue;
-                }
-                VillagerWorkInventory inventory = inventories.inventory(lumberjack.getUUID());
-                Optional<GeneratedVillageState> generatedVillage = assignedGeneratedVillage(
-                        level, lumberjack, assignments, generatedVillages);
-                Optional<WoodcutterRecipes.Match> match = requestedConversion(
-                        level, lumberjack, villagers, inventories, inventory, generatedVillage);
-                if (match.isEmpty()) {
-                    continue;
-                }
-                Optional<BlockPos> station = generatedVillage
-                        .flatMap(GeneratedVillageState::woodcutterPosition)
-                        .map(LumberjackWoodcutterRuntime::blockPosition)
-                        .filter(candidate -> isReachableStation(level, lumberjack, candidate))
-                        .or(() -> findReachableStation(level, lumberjack));
-                if (station.isEmpty()) {
-                    continue;
-                }
-                BlockPos target = station.orElseThrow();
-                if (lumberjack.distanceToSqr(Vec3.atCenterOf(target)) > STATION_REACH_SQUARED) {
-                    lumberjack.getNavigation().moveTo(target.getX() + .5D, target.getY(), target.getZ() + .5D, .5D);
-                    continue;
-                }
-                ACTION.complete(level, lumberjack, target, match.orElseThrow(), inventory);
+            for (Villager worker : LoadedVillagerCache.workers(level)) {
+                if (isLumberjack(worker)) step(level, worker);
             }
         }
+    }
+
+    static void step(ServerLevel level, Villager lumberjack) {
+        if (!VillagerWorkNeeds.canWork(lumberjack) || VillagerWorkBehavior.current(level, lumberjack) != null) return;
+        var server = level.getServer();
+        var inventories = VillagerWorkInventorySavedData.forServer(server);
+        var inventory = inventories.inventory(lumberjack.getUUID());
+        var generatedVillage = assignedGeneratedVillage(level, lumberjack, WorkerAssignmentSavedData.forServer(server),
+                GeneratedVillageSavedData.forServer(server).snapshot());
+        var match = requestedConversion(level, lumberjack, LoadedVillagerCache.workers(level), inventories, inventory, generatedVillage);
+        if (match.isEmpty()) return;
+        var station = generatedVillage.flatMap(GeneratedVillageState::woodcutterPosition)
+                .map(LumberjackWoodcutterRuntime::blockPosition)
+                .filter(candidate -> isReachableStation(level, lumberjack, candidate))
+                .or(() -> findReachableStation(level, lumberjack));
+        if (station.isEmpty()) return;
+        var target = station.orElseThrow();
+        if (lumberjack.distanceToSqr(Vec3.atCenterOf(target)) > STATION_REACH_SQUARED) {
+            lumberjack.getNavigation().moveTo(target.getX() + .5D, target.getY(), target.getZ() + .5D, .5D);
+            return;
+        }
+        ACTION.complete(level, lumberjack, target, match.orElseThrow(), inventory);
     }
 
     private static Optional<WoodcutterRecipes.Match> requestedConversion(
@@ -214,7 +184,7 @@ public final class LumberjackWoodcutterRuntime {
                     || lumberjack.getNavigation().createPath(station, 0) != null);
     }
 
-    private static boolean isLumberjack(Villager villager) {
+    static boolean isLumberjack(Villager villager) {
         var id = BuiltInRegistries.VILLAGER_PROFESSION.getKey(villager.getVillagerData().profession().value());
         return id != null && "totem:lumberjack".equals(id.toString());
     }

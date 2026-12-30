@@ -2,8 +2,6 @@ package dev.totem.villagers.runtime;
 
 import dev.totem.villagers.worker.ProductionParcel;
 
-import dev.totem.villagers.config.WorkBackedTradingMode;
-import dev.totem.villagers.config.WorkBackedTradingSettingsSavedData;
 import dev.totem.villagers.inventory.VillagerWorkInventory;
 import dev.totem.villagers.inventory.VillagerWorkInventorySavedData;
 import dev.totem.villagers.needs.VillagerWorkNeeds;
@@ -20,7 +18,6 @@ import dev.totem.villagers.work.WorkSource;
 import dev.totem.villagers.work.WorldWorkTarget;
 import dev.totem.villagers.world.FarmerWorldWorkAction;
 import dev.totem.villagers.world.WorldWorkPermissions;
-import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.GlobalPos;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -51,41 +48,25 @@ public final class VillagerFarmerWorkRuntime {
     private VillagerFarmerWorkRuntime() {
     }
 
-    public static void register() {
-        ServerTickEvents.END_SERVER_TICK.register(VillagerFarmerWorkRuntime::tick);
-    }
-
-    /** Public only for deterministic GameTests of selection, navigation and commit. */
+    /** Synchronous driver for deterministic fixtures with vanilla AI disabled. */
     public static void tickForGameTest(MinecraftServer server) {
-        run(server, true);
-    }
-
-    private static void tick(MinecraftServer server) {
-        if (WorkBackedTradingSettingsSavedData.forServer(server).settings().mode() != WorkBackedTradingMode.ENFORCED) {
-            return;
-        }
-        run(server, false);
-    }
-
-    private static void run(MinecraftServer server, boolean forceIdleScan) {
-        WorkOrderCatalog catalog = WorkOrderDefinitions.catalog();
-        if (catalog.snapshot().values().stream().noneMatch(ACTION::supports)) {
-            return;
-        }
-        VillagerWorkSavedData states = VillagerWorkSavedData.forServer(server);
-        VillagerWorkInventorySavedData inventories = VillagerWorkInventorySavedData.forServer(server);
-        for (ServerLevel level : server.getAllLevels()) {
-            for (Villager farmer : LoadedVillagerCache.workers(level)) {
-                if ("minecraft:farmer".equals(professionId(farmer))) {
-                    tickFarmer(level, farmer, catalog, states, inventories, forceIdleScan);
-                }
+        for (var level : server.getAllLevels()) {
+            for (var worker : LoadedVillagerCache.workers(level)) {
+                if ("minecraft:farmer".equals(professionId(worker))) step(level, worker);
             }
         }
     }
 
+    static void step(ServerLevel level, Villager worker) {
+        var server = level.getServer();
+        var states = VillagerWorkSavedData.forServer(server);
+        tickFarmer(level, worker, WorkOrderDefinitions.catalog(),
+                states,
+                VillagerWorkInventorySavedData.forServer(server));
+    }
+
     private static void tickFarmer(ServerLevel level, Villager farmer, WorkOrderCatalog catalog,
-                                   VillagerWorkSavedData states, VillagerWorkInventorySavedData inventories,
-                                   boolean forceIdleScan) {
+                                   VillagerWorkSavedData states, VillagerWorkInventorySavedData inventories) {
         VillagerWorkState state = states.getOrCreate(farmer.getUUID());
         if (state.activeWork().isPresent() && state.activeWork().orElseThrow().source() != WorkSource.WORLD) {
             return;
@@ -96,10 +77,6 @@ public final class VillagerFarmerWorkRuntime {
                 states.put(paused);
             }
             VillagerWorkGoal.release(farmer);
-            return;
-        }
-        if (state.activeWork().isEmpty() && !forceIdleScan
-                && !VillagerRuntimeBudget.dueForIdleScan(level, farmer)) {
             return;
         }
         Optional<FarmerContext> context = resolveContext(level, farmer, inventories);

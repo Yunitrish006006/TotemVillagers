@@ -2,8 +2,6 @@ package dev.totem.villagers.runtime;
 import net.minecraft.resources.Identifier;
 
 import dev.totem.villagers.TotemVillagers;
-import dev.totem.villagers.config.WorkBackedTradingMode;
-import dev.totem.villagers.config.WorkBackedTradingSettingsSavedData;
 import dev.totem.villagers.inventory.VillagerWorkInventory;
 import dev.totem.villagers.inventory.VillagerWorkInventorySavedData;
 import dev.totem.villagers.mixin.AbstractVillagerOffersAccessor;
@@ -36,7 +34,6 @@ import dev.totem.villagers.workshop.RecipeBackedWorkshopAction;
 import dev.totem.villagers.workshop.WorkshopCommitResult;
 import dev.totem.villagers.workshop.WorkshopCommitService;
 import dev.totem.villagers.workshop.ValidatedWorkshopAction;
-import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.GlobalPos;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -55,7 +52,7 @@ import java.util.HashMap;
 import java.util.Map;
 
 /**
- * Server-tick bridge for workshop work. Only loaded villagers at their native job
+ * Brain action for workshop work. Only loaded villagers at their native job
  * site with personal work materials and an exact vanilla recipe can create stock.
  */
 public final class VillagerWorkshopRuntime {
@@ -65,21 +62,6 @@ public final class VillagerWorkshopRuntime {
     private static final WorkshopCommitService COMMITS = new WorkshopCommitService();
 
     private VillagerWorkshopRuntime() {
-    }
-
-    public static void register() {
-        ServerTickEvents.END_SERVER_TICK.register(VillagerWorkshopRuntime::tick);
-    }
-
-    /**
-     * Drives the same server-only workshop path used by the registered tick.
-     * Kept public solely so an integration GameTest can advance a complete
-     * player-material-to-trade-stock cycle without relying on test ordering.
-     */
-    public static void tickForGameTest(MinecraftServer server) {
-        if (WorkBackedTradingSettingsSavedData.forServer(server).settings().mode() == WorkBackedTradingMode.ENFORCED) {
-            run(server, true);
-        }
     }
 
     /**
@@ -177,26 +159,23 @@ public final class VillagerWorkshopRuntime {
         }
     }
 
-    private static void tick(MinecraftServer server) {
-        if (WorkBackedTradingSettingsSavedData.forServer(server).settings().mode() != WorkBackedTradingMode.ENFORCED) {
-            return;
-        }
-        run(server, false);
-    }
-
-    private static void run(MinecraftServer server, boolean forceIdleScan) {
-        WorkOrderCatalog catalog = WorkOrderDefinitions.catalog();
-        if (catalog.snapshot().isEmpty()) {
-            return;
-        }
-        VillagerWorkSavedData workStates = VillagerWorkSavedData.forServer(server);
-        VillagerWorkInventorySavedData inventories = VillagerWorkInventorySavedData.forServer(server);
-        for (ServerLevel level : server.getAllLevels()) {
-            for (Villager villager : LoadedVillagerCache.workers(level)) {
-                MerchantOffers offers = ((AbstractVillagerOffersAccessor) (Object) villager).totemVillagers$existingOffers();
-                tickVillager(level, villager, catalog, offers, workStates, inventories, forceIdleScan);
+    /** Synchronous driver for deterministic fixtures with vanilla AI disabled. */
+    public static void tickForGameTest(MinecraftServer server) {
+        if (!VillagerWorkBehavior.enabled(server)) return;
+        for (var level : server.getAllLevels()) {
+            for (var worker : LoadedVillagerCache.workers(level)) {
+                step(level, worker);
             }
         }
+    }
+
+    static void step(ServerLevel level, Villager worker) {
+        var server = level.getServer();
+        var states = VillagerWorkSavedData.forServer(server);
+        tickVillager(level, worker, WorkOrderDefinitions.catalog(),
+                ((AbstractVillagerOffersAccessor) (Object) worker).totemVillagers$existingOffers(),
+                states,
+                VillagerWorkInventorySavedData.forServer(server));
     }
 
     private static void tickVillager(
@@ -205,9 +184,7 @@ public final class VillagerWorkshopRuntime {
             WorkOrderCatalog catalog,
             MerchantOffers offers,
             VillagerWorkSavedData workStates,
-            VillagerWorkInventorySavedData inventories,
-            boolean forceIdleScan
-    ) {
+            VillagerWorkInventorySavedData inventories) {
         if (ButcherRationOrders.reservedForSmoking(level, villager)) return;
         String professionId = professionId(villager);
         boolean leatherworker = "minecraft:leatherworker".equals(professionId);
@@ -229,10 +206,6 @@ public final class VillagerWorkshopRuntime {
         // World-source actions own their active cycle. A workshop tick must not
         // cancel them merely because its own candidate list contains no world work.
         if (state.activeWork().isPresent() && state.activeWork().orElseThrow().source() != WorkSource.WORKSHOP) {
-            return;
-        }
-        if (state.activeWork().isEmpty() && !forceIdleScan
-                && !VillagerRuntimeBudget.dueForIdleScan(level, villager)) {
             return;
         }
         Optional<WorkshopContext> workshop = resolveWorkshop(level, villager, inventories);

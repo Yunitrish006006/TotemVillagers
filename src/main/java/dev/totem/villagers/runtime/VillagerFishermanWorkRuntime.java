@@ -2,8 +2,6 @@ package dev.totem.villagers.runtime;
 
 import dev.totem.villagers.worker.ProductionParcel;
 
-import dev.totem.villagers.config.WorkBackedTradingMode;
-import dev.totem.villagers.config.WorkBackedTradingSettingsSavedData;
 import dev.totem.villagers.inventory.VillagerWorkInventory;
 import dev.totem.villagers.inventory.VillagerWorkInventorySavedData;
 import dev.totem.villagers.schedule.VillagerWorkScheduler;
@@ -25,7 +23,6 @@ import dev.totem.villagers.world.FishermanWorldWorkAction;
 import dev.totem.villagers.world.FishermanWorkstation;
 import dev.totem.villagers.world.FishingRodUse;
 import dev.totem.villagers.world.WorldWorkPermissions;
-import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.GlobalPos;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -62,43 +59,25 @@ public final class VillagerFishermanWorkRuntime {
     private VillagerFishermanWorkRuntime() {
     }
 
-    public static void register() {
-        ServerTickEvents.END_SERVER_TICK.register(VillagerFishermanWorkRuntime::tick);
-    }
-
-    /** Runs loaded Fishermen synchronously for deterministic GameTests. */
+    /** Synchronous driver for deterministic fixtures with vanilla AI disabled. */
     public static void tickForGameTest(MinecraftServer server) {
-        run(server, true);
-    }
-
-    private static void tick(MinecraftServer server) {
-        if (WorkBackedTradingSettingsSavedData.forServer(server).settings().mode() != WorkBackedTradingMode.ENFORCED) {
-            return;
-        }
-        run(server, false);
-    }
-
-    private static void run(MinecraftServer server, boolean forceIdleScan) {
-        WorkOrderCatalog catalog = WorkOrderDefinitions.catalog();
-        if (catalog.snapshot().values().stream().noneMatch(order -> "minecraft:fisherman".equals(order.professionId())
-                && order.allowedSources().contains(WorkSource.WORLD))) {
-            return;
-        }
-        VillagerWorkSavedData states = VillagerWorkSavedData.forServer(server);
-        VillagerWorkInventorySavedData inventories = VillagerWorkInventorySavedData.forServer(server);
-        for (ServerLevel level : server.getAllLevels()) {
-            for (Villager villager : LoadedVillagerCache.workers(level)) {
-                if ("minecraft:fisherman".equals(professionId(villager))) {
-                    tickFisherman(level, villager, catalog, states, inventories.inventory(villager.getUUID()),
-                            forceIdleScan);
-                }
+        for (var level : server.getAllLevels()) {
+            for (var worker : LoadedVillagerCache.workers(level)) {
+                if ("minecraft:fisherman".equals(professionId(worker))) step(level, worker);
             }
         }
     }
 
+    static void step(ServerLevel level, Villager worker) {
+        var server = level.getServer();
+        var states = VillagerWorkSavedData.forServer(server);
+        tickFisherman(level, worker, WorkOrderDefinitions.catalog(),
+                states,
+                VillagerWorkInventorySavedData.forServer(server).inventory(worker.getUUID()));
+    }
+
     private static void tickFisherman(ServerLevel level, Villager fisherman, WorkOrderCatalog catalog,
-                                      VillagerWorkSavedData states, VillagerWorkInventory inventory,
-                                      boolean forceIdleScan) {
+                                      VillagerWorkSavedData states, VillagerWorkInventory inventory) {
         VillagerWorkState state = states.getOrCreate(fisherman.getUUID());
         if (state.activeWork().isPresent() && state.activeWork().orElseThrow().source() != WorkSource.WORLD) {
             return;
@@ -109,10 +88,6 @@ public final class VillagerFishermanWorkRuntime {
                 states.put(paused);
             }
             VillagerWorkGoal.release(fisherman);
-            return;
-        }
-        if (state.activeWork().isEmpty() && !forceIdleScan
-                && !VillagerRuntimeBudget.dueForIdleScan(level, fisherman)) {
             return;
         }
         Optional<FishermanContext> context = resolveContext(level, fisherman);

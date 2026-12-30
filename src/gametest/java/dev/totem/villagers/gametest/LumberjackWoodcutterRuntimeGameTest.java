@@ -43,28 +43,36 @@ import java.util.UUID;
 
 /** Proves a generated village's persisted station can drive an actual Lumberjack material conversion. */
 public final class LumberjackWoodcutterRuntimeGameTest {
-    @GameTest(maxTicks = 40)
+    // The minimal-village fixture places another machine outside its structure bounds.
+    @GameTest(environment = "totem:work_woodcutter", structure = "totem:woodcutter_work", padding = 40, maxTicks = 90)
     public void assignedLumberjackUsesItsDistantGeneratedWoodcutterForLiveVillageDemand(GameTestHelper helper) {
+        helper.setTime(3000);
         var level = helper.getLevel();
         var server = level.getServer();
         var settings = WorkBackedTradingSettingsSavedData.forServer(server);
+        var previous = settings.settings().mode();
         WorkerAssignmentSavedData assignments = WorkerAssignmentSavedData.forServer(server);
         String villageId = "game-test-lumberjack-woodcutter-" + UUID.randomUUID();
         BlockPos lumberjackPosition = new BlockPos(3, 3, 3);
         BlockPos loom = new BlockPos(6, 2, 3);
         BlockPos outsideCampfire = new BlockPos(25, 2, 3);
         BlockPos station = helper.absolutePos(new BlockPos(23, 2, 3));
+        helper.setBlock(lumberjackPosition.below(), Blocks.STONE);
+        level.setBlockAndUpdate(station.west().below(), Blocks.STONE.defaultBlockState());
         helper.setBlock(loom, Blocks.LOOM);
         helper.setBlock(outsideCampfire, Blocks.CAMPFIRE);
         helper.setBlock(new BlockPos(23, 2, 3), TotemVillagerBlocks.WOODCUTTER);
         Villager lumberjack = spawnVillager(helper, lumberjackPosition, "totem:lumberjack");
+        lumberjack.getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.MOVEMENT_SPEED).setBaseValue(0);
+        lumberjack.setVillagerDataFinalized(true);
+        lumberjack.refreshBrain(level);
         Villager shepherd = spawnVillager(helper, loom.above(), "minecraft:shepherd");
         Villager outsideFisherman = spawnVillager(helper, new BlockPos(25, 3, 5), "minecraft:fisherman");
         WorkZoneRecord zone = assignments.createZone("totem:lumberjack", new WorkZone(UUID.randomUUID(),
                 level.dimension().identifier().toString(), coordinate(helper.absolutePos(new BlockPos(2, 2, 2))),
                 coordinate(helper.absolutePos(new BlockPos(4, 6, 4)))));
         Runnable cleanup = () -> {
-            settings.setMode(WorkBackedTradingMode.DISABLED);
+            settings.setMode(previous);
             assignments.removeAssignment(lumberjack.getUUID());
             assignments.removeZone(zone.id());
             GeneratedVillageSavedData.forServer(server).remove(villageId);
@@ -119,9 +127,8 @@ public final class LumberjackWoodcutterRuntimeGameTest {
             LumberjackWoodcutterRuntime.tickForGameTest(server);
             require(helper, count(lumberjackInventory, Items.OAK_LOG) == 1
                             && count(lumberjackInventory, Items.OAK_PLANKS) == 2,
-                    "Lumberjack processed wood before reaching its distant generated Woodcutter");
+                    "Lumberjack processed wood before reaching its distant generated Woodcutter: " + lumberjackInventory.snapshot());
 
-            lumberjack.teleportTo(station.getX() - .5D, station.getY(), station.getZ() + .5D);
             var demand = VillagerWorkshopRuntime.materialDemandFor(level, shepherd);
             var outsideDemand = VillagerWorkshopRuntime.materialDemandFor(level, outsideFisherman);
             var plankMatch = WoodcutterRecipes.matching(level, new ItemStack(Items.OAK_LOG)).stream()
@@ -140,20 +147,26 @@ public final class LumberjackWoodcutterRuntimeGameTest {
             require(helper, VillagerWorkNeeds.canWork(lumberjack)
                             && VillagerWorkSavedData.forServer(server).getOrCreate(lumberjack.getUUID()).activeWork().isEmpty(),
                     "Lumberjack was not eligible for immediate Woodcutter work");
-            require(helper, lumberjack.distanceToSqr(Vec3.atCenterOf(station)) <= 16.0D,
-                    "Teleported Lumberjack was still outside Woodcutter reach: " + lumberjack.position());
+            // Allow a full Brain scan while away, then let the next scheduled scan process the log.
+            helper.runAfterDelay(25, () -> {
+                require(helper, lumberjack.distanceToSqr(Vec3.atCenterOf(station)) > 16.0D
+                                && count(lumberjackInventory, Items.OAK_LOG) == 1
+                                && count(lumberjackInventory, Items.OAK_PLANKS) == 2,
+                        "An AI-enabled lumberjack must wait for the machine to be within reach");
+                lumberjack.teleportTo(station.getX() - .5D, station.getY(), station.getZ() + .5D);
+            });
             helper.succeedWhen(() -> {
-                // Production evaluates this once each second. Wait across real
-                // server ticks instead of assuming that a navigation teleport
-                // and a second global runtime scan must settle in the same tick.
-                settings.setMode(WorkBackedTradingMode.ENFORCED);
-                LumberjackWoodcutterRuntime.tickForGameTest(server);
+                require(helper, lumberjack.distanceToSqr(Vec3.atCenterOf(station)) <= 16.0D,
+                        "Waiting for lumberjack to reach the Woodcutter");
                 require(helper, count(lumberjackInventory, Items.OAK_LOG) == 0
                                 && count(lumberjackInventory, Items.OAK_PLANKS) == 6
                                 && count(lumberjackInventory, Items.STICK) == 0,
                         "Lumberjack has not yet served its own village before the nearer outside demand; inventory="
                                 + lumberjackInventory.snapshot() + ", station=" + level.getBlockState(station)
-                                + ", loaded=" + level.isLoaded(station) + ", position=" + lumberjack.position());
+                                + ", loaded=" + level.isLoaded(station) + ", position=" + lumberjack.position()
+                                + ", ticks=" + lumberjack.tickCount + ", activity=" + lumberjack.getBrain().getActiveNonCoreActivity()
+                                + ", current=" + VillagerWorkSavedData.forServer(server).getOrCreate(lumberjack.getUUID()).activeWork()
+                                + ", demand=" + VillagerWorkshopRuntime.materialDemandFor(level, shepherd).map(order -> order.id()));
                 cleanup.run();
             });
             handedOffToTickingAssertion = true;
@@ -176,7 +189,9 @@ public final class LumberjackWoodcutterRuntimeGameTest {
     private static Villager spawnVillager(GameTestHelper helper, BlockPos position, String professionId) {
         EntityType<?> type = BuiltInRegistries.ENTITY_TYPE.getValue(Identifier.fromNamespaceAndPath("minecraft", "villager"));
         require(helper, type != null, "Missing minecraft:villager entity type");
-        Villager villager = helper.spawnWithNoFreeWill((EntityType<Villager>) type, position);
+        Villager villager = professionId.equals("totem:lumberjack")
+                ? helper.spawn((EntityType<Villager>) type, position)
+                : helper.spawnWithNoFreeWill((EntityType<Villager>) type, position);
         VillagerProfession profession = BuiltInRegistries.VILLAGER_PROFESSION.getValue(Identifier.parse(professionId));
         if (profession == null) {
             throw new IllegalStateException("Missing villager profession " + professionId);

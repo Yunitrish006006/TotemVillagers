@@ -1,5 +1,10 @@
 # Totem Villagers 更新紀錄
 
+## 0.1.43
+
+- 村民透過原版 Brain 執行採礦、收割補種、伐木補植、切木、釣魚、剪羊毛、工坊製作與附魔。關閉 AI 時，工單進度會暫停。礦工能記住普通熔爐，伐木工也能在沒有職業方塊時持續前往林區。
+- Villager Brains now run mining, harvesting and replanting, logging, woodcutting, fishing, shearing, crafting and enchanting. Disabling AI pauses work orders. Miners remember their furnaces and assigned lumberjacks keep their routes without a vanilla job site.
+
 ## 0.1.42
 
 - 村民接到工單後會從閒逛改道前往工作地點。需要工作台的配方會直接找桌旁的站位。集合或休息時，村民會放下工作，等上工後再回來。

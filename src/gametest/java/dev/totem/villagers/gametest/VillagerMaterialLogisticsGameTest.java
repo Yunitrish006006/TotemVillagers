@@ -46,7 +46,7 @@ public final class VillagerMaterialLogisticsGameTest {
         h.setBlock(plot.east(), Blocks.COMPOSTER);
         h.setBlock(plot.below(), Blocks.FARMLAND);
         h.setBlock(plot, Blocks.WHEAT);
-        var farmer = spawnVillager(h, plot.west(), "minecraft:farmer");
+        var farmer = workingFarmer(h, plot.west());
         prepareBreadSeller(h, farmer, crop.east());
         var stock = VillagerWorkInventorySavedData.forServer(level.getServer()).inventory(farmer.getUUID());
         stock.insertExact(new ItemStack(Items.WOODEN_HOE));
@@ -59,6 +59,11 @@ public final class VillagerMaterialLogisticsGameTest {
         require(h, dev.totem.villagers.trade.TradeSnapshotSender.snapshot(level, farmer, new MerchantOffers(), 1)
                 .home().isEmpty(), "Trade UI kept previous bed after release");
         h.runBeforeTestEnd(() -> { farmer.discard(); settings.setMode(previous); });
+        // Weeding is idle work. A zero-speed vanilla stroll otherwise never finishes.
+        h.onEachTick(() -> {
+            farmer.getNavigation().stop();
+            farmer.getBrain().eraseMemory(MemoryModuleType.WALK_TARGET);
+        });
         h.succeedWhen(() -> require(h, VillagerHeadStatus.current(farmer) == VillagerHeadStatus.Kind.WEEDING
                 && level.getBlockState(crop).is(Blocks.WHEAT) && count(stock, Items.WHEAT) == 0
                 && dev.totem.villagers.world.FarmerWorldWorkAction.bestHoe(stock).orElseThrow().getDamageValue() == 0,
@@ -230,7 +235,7 @@ public final class VillagerMaterialLogisticsGameTest {
         h.setBlock(site, Blocks.COMPOSTER);
         level.setBlockAndUpdate(crop.below(), Blocks.FARMLAND.defaultBlockState());
         level.setBlockAndUpdate(crop, Blocks.WHEAT.defaultBlockState());
-        var farmer = spawnVillager(h, site.south(), "minecraft:farmer");
+        var farmer = workingFarmer(h, site.south());
         prepareBreadSeller(h, farmer, h.absolutePos(site));
         VillagerStarterSupplySavedData.forServer(server).markProfessionKit(farmer.getUUID());
         var stock = VillagerWorkInventorySavedData.forServer(server).inventory(farmer.getUUID());
@@ -473,6 +478,18 @@ public final class VillagerMaterialLogisticsGameTest {
             buyer.discard();
             supplier.discard();
         }
+    }
+
+    private static Villager workingFarmer(GameTestHelper helper, BlockPos stand) {
+        // Keep the worker beside the crop without disabling its work behaviors.
+        var farmer = (Villager) helper.spawn(BuiltInRegistries.ENTITY_TYPE.getValue(Identifier.parse("minecraft:villager")), stand);
+        farmer.setVillagerData(farmer.getVillagerData().withProfession(helper.getLevel().registryAccess(), VillagerProfession.FARMER)
+                .withLevel(VillagerData.MAX_VILLAGER_LEVEL));
+        farmer.setVillagerXp(VillagerData.getMinXpPerLevel(VillagerData.MAX_VILLAGER_LEVEL));
+        farmer.setVillagerDataFinalized(true);
+        farmer.getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.MOVEMENT_SPEED).setBaseValue(0);
+        farmer.refreshBrain(helper.getLevel());
+        return farmer;
     }
 
     private static void prepareBreadSeller(GameTestHelper helper, Villager villager, BlockPos jobSite) {

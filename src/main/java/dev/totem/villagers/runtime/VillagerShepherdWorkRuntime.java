@@ -1,7 +1,5 @@
 package dev.totem.villagers.runtime;
 
-import dev.totem.villagers.config.WorkBackedTradingMode;
-import dev.totem.villagers.config.WorkBackedTradingSettingsSavedData;
 import dev.totem.villagers.schedule.VillagerWorkScheduler;
 import dev.totem.villagers.schedule.WorkCandidate;
 import dev.totem.villagers.schedule.WorkScheduleInput;
@@ -18,7 +16,6 @@ import dev.totem.villagers.work.WorldWorkTarget;
 import dev.totem.villagers.needs.VillagerWorkNeeds;
 import dev.totem.villagers.world.ShepherdWorldWorkAction;
 import dev.totem.villagers.world.WorldWorkPermissions;
-import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.minecraft.core.GlobalPos;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.server.MinecraftServer;
@@ -47,40 +44,24 @@ public final class VillagerShepherdWorkRuntime {
     private VillagerShepherdWorkRuntime() {
     }
 
-    public static void register() {
-        ServerTickEvents.END_SERVER_TICK.register(VillagerShepherdWorkRuntime::tick);
-    }
-
-    private static void tick(MinecraftServer server) {
-        if (WorkBackedTradingSettingsSavedData.forServer(server).settings().mode() != WorkBackedTradingMode.ENFORCED) {
-            return;
-        }
-        run(server, false);
-    }
-
-    /** Runs discovery immediately for deterministic GameTests. */
+    /** Synchronous driver for deterministic fixtures with vanilla AI disabled. */
     public static void tickForGameTest(MinecraftServer server) {
-        run(server, true);
-    }
-
-    private static void run(MinecraftServer server, boolean forceIdleScan) {
-        WorkOrderCatalog catalog = WorkOrderDefinitions.catalog();
-        if (catalog.snapshot().values().stream().noneMatch(order -> "minecraft:shepherd".equals(order.professionId())
-                && order.allowedSources().contains(WorkSource.WORLD))) {
-            return;
-        }
-        VillagerWorkSavedData states = VillagerWorkSavedData.forServer(server);
-        for (ServerLevel level : server.getAllLevels()) {
-            for (Villager villager : LoadedVillagerCache.workers(level)) {
-                if ("minecraft:shepherd".equals(professionId(villager))) {
-                    tickShepherd(level, villager, catalog, states, forceIdleScan);
-                }
+        for (var level : server.getAllLevels()) {
+            for (var worker : LoadedVillagerCache.workers(level)) {
+                if ("minecraft:shepherd".equals(professionId(worker))) step(level, worker);
             }
         }
     }
 
+    static void step(ServerLevel level, Villager worker) {
+        var server = level.getServer();
+        var states = VillagerWorkSavedData.forServer(server);
+        tickShepherd(level, worker, WorkOrderDefinitions.catalog(),
+                states);
+    }
+
     private static void tickShepherd(ServerLevel level, Villager shepherd, WorkOrderCatalog catalog,
-                                     VillagerWorkSavedData states, boolean forceIdleScan) {
+                                     VillagerWorkSavedData states) {
         VillagerWorkState state = states.getOrCreate(shepherd.getUUID());
         if (state.activeWork().isPresent() && state.activeWork().orElseThrow().source() != WorkSource.WORLD) {
             return;
@@ -91,10 +72,6 @@ public final class VillagerShepherdWorkRuntime {
                 states.put(paused);
             }
             VillagerWorkGoal.release(shepherd);
-            return;
-        }
-        if (state.activeWork().isEmpty() && !forceIdleScan
-                && !VillagerRuntimeBudget.dueForIdleScan(level, shepherd)) {
             return;
         }
         VillagerWorkInventory inventory = VillagerWorkInventorySavedData.forServer(level.getServer())

@@ -8,6 +8,7 @@ import net.minecraft.world.level.entity.EntityTypeTest;
 
 import net.minecraft.world.attribute.EnvironmentAttributes;
 import net.minecraft.world.entity.schedule.Activity;
+import net.minecraft.world.level.pathfinder.Path;
 
 import java.util.List;
 import java.util.Map;
@@ -22,8 +23,8 @@ import java.util.WeakHashMap;
 public final class LoadedVillagerCache {
     private static final Map<ServerLevel, Snapshot> SNAPSHOTS = new WeakHashMap<>();
 
-    private static final Map<Villager, net.minecraft.world.level.pathfinder.Path> WORK_PATHS = new WeakHashMap<>();
-    private static final Map<Villager, net.minecraft.world.level.pathfinder.Path> BEFORE_WORK = new WeakHashMap<>();
+    private static final Map<Villager, Path> WORK_PATHS = new WeakHashMap<>();
+    private static final Map<Villager, Path> BEFORE_WORK = new WeakHashMap<>();
 
     private LoadedVillagerCache() {
     }
@@ -74,15 +75,16 @@ public final class LoadedVillagerCache {
 
     public static void registerAfterWork() {
         net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents.END_SERVER_TICK.register(server -> {
-            BEFORE_WORK.forEach((v, previous) -> {
-                var path = v.getNavigation().getPath();
-                if (path != previous) {
-                    if (path == null) WORK_PATHS.remove(v);
-                    else WORK_PATHS.put(v, path);
-                }
-            });
+            BEFORE_WORK.forEach(LoadedVillagerCache::recordWorkPath);
             BEFORE_WORK.clear();
         });
+    }
+
+    static void recordWorkPath(Villager worker, Path previous) {
+        var path = worker.getNavigation().getPath();
+        if (path == previous) return;
+        if (path == null) WORK_PATHS.remove(worker);
+        else WORK_PATHS.put(worker, path);
     }
 
     public static List<Villager> loaded(ServerLevel level) {
