@@ -219,7 +219,9 @@ public final class MinimumVillageProductionGameTest {
         var previous = settings.settings().mode();
         helper.runBeforeTestEnd(() -> settings.setMode(previous));
         settings.setMode(WorkBackedTradingMode.ENFORCED);
-        BlockPos composter = helper.absolutePos(new BlockPos(1, 2, 1));
+        // The assigned composter and the air above it are blocked by FarmerComposterPathMixin.
+        // Start on the five-block walkway so even a first-tick crop scan has a legal path origin.
+        BlockPos composter = helper.absolutePos(new BlockPos(1, 2, 2));
         BlockPos crop = helper.absolutePos(new BlockPos(6, 2, 1));
         BlockPos furnace = helper.absolutePos(new BlockPos(1, 2, 3));
         BlockPos stone = helper.absolutePos(new BlockPos(6, 2, 3));
@@ -228,7 +230,8 @@ public final class MinimumVillageProductionGameTest {
         prepareWalkway(helper, 3, 1, 6);
         prepareWalkway(helper, 6, 1, 6);
 
-        helper.setBlock(new BlockPos(1, 2, 1), Blocks.COMPOSTER);
+        helper.setBlock(new BlockPos(1, 1, 2), Blocks.COBBLESTONE);
+        helper.setBlock(new BlockPos(1, 2, 2), Blocks.COMPOSTER);
         helper.setBlock(new BlockPos(6, 1, 1), Blocks.FARMLAND);
         CropBlock wheat = (CropBlock) Blocks.WHEAT;
         level.setBlock(crop, wheat.getStateForAge(wheat.getMaxAge()), 3);
@@ -241,7 +244,8 @@ public final class MinimumVillageProductionGameTest {
         level.setBlock(treeBase.above(4), Blocks.OAK_LEAVES.defaultBlockState()
                 .setValue(LeavesBlock.PERSISTENT, true), 3);
 
-        Villager farmer = spawnMobileVillager(helper, new BlockPos(1, 3, 1), "minecraft:farmer");
+        Villager farmer = spawnMobileVillager(helper, new BlockPos(1, 2, 1), "minecraft:farmer");
+        farmer.setOnGround(true);
         Villager miner = spawnMobileVillager(helper, new BlockPos(1, 3, 3), "totem:miner");
         Villager lumberjack = spawnMobileVillager(helper, new BlockPos(1, 3, 6), "totem:lumberjack");
         farmer.getBrain().setMemory(MemoryModuleType.JOB_SITE, GlobalPos.of(level.dimension(), composter));
