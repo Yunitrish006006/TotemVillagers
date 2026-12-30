@@ -109,7 +109,7 @@ public final class VillagerWorldWorkRuntime {
             if (!paused.equals(state)) {
                 states.put(paused);
             }
-            worker.getNavigation().stop();
+            VillagerWorkGoal.release(worker);
             return;
         }
         if (state.activeWork().isEmpty() && !forceIdleScan
@@ -164,7 +164,6 @@ public final class VillagerWorldWorkRuntime {
         if (atTarget) {
             VillagerHeadStatus.clear(worker, VillagerHeadStatus.Kind.UNREACHABLE);
             if (VillagerRuntimeBudget.dueForIdleScan(level, worker)) VillagerWorkMemory.observeBlock(level, worker, activeTarget.orElseThrow());
-            worker.getNavigation().stop();
             worker.lookAt(EntityAnchorArgument.Anchor.EYES, Vec3.atCenterOf(activeTarget.orElseThrow()));
         }
         WorkScheduleInput input = new WorkScheduleInput(worker.getUUID(), professionId, level.getGameTime(), worker.isAlive(),
@@ -175,10 +174,7 @@ public final class VillagerWorldWorkRuntime {
         if (scheduled.readyToCommit().isPresent()) {
             next = commit(level, worker, scheduled.state(), scheduled.readyToCommit().orElseThrow(), zone.orElse(null), inventory);
         }
-        if (state.activeWork().isPresent() && next.activeWork().isEmpty()) {
-            worker.getNavigation().stop();
-        } else if (next.activeWork().flatMap(active -> active.worldTarget()).isPresent() && !atTarget && !inDanger(worker)
-                && VillagerRuntimeBudget.dueForNavigationRetry(level, worker)) {
+        if (VillagerWorkGoal.needsPath(level, worker, next, atTarget)) {
             BlockPos target = BlockPos.of(next.activeWork().orElseThrow().worldTarget().orElseThrow()
                     .packedBlockPosition().orElseThrow());
             VillagerHeadStatus.report(worker, VillagerHeadStatus.Kind.SEEKING_RESOURCE);
@@ -191,6 +187,7 @@ public final class VillagerWorldWorkRuntime {
                     next = failed(next, activeOrder, "world target unreachable");
                 }
             }
+            VillagerWorkGoal.track(worker);
         }
         if (!next.equals(state)) {
             states.put(next);

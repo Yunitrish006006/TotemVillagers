@@ -1,5 +1,10 @@
 # Totem Villagers 更新紀錄
 
+## 0.1.42
+
+- 村民接到工單後會從閒逛改道前往工作地點。需要工作台的配方會直接找桌旁的站位。集合或休息時，村民會放下工作，等上工後再回來。
+- Villagers leave idle walks to reach their work sites. Recipes that need a crafting table send the worker to its side. Workers yield to meetings and rest, then return when work resumes.
+
 ## 0.1.41
 
 - 支援 Minecraft 26.4，恢復伐木工選單並調整村民交易畫面。村民現在能走礦坑階梯，仍須符合工作與尋路條件。

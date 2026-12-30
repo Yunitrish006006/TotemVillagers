@@ -109,7 +109,7 @@ public final class VillagerLibrarianEnchantingRuntime {
             if (!paused.equals(state)) {
                 states.put(paused);
             }
-            librarian.getNavigation().stop();
+            VillagerWorkGoal.release(librarian);
             return;
         }
         if (state.activeWork().isPresent() && state.activeWork().orElseThrow().source() != WorkSource.ENCHANTING) {
@@ -151,14 +151,11 @@ public final class VillagerLibrarianEnchantingRuntime {
                     table.orElse(null), inventory, offers);
         }
 
-        if (state.activeWork().isPresent() && next.activeWork().isEmpty()) {
-            librarian.getNavigation().stop();
-        } else if (next.activeWork().flatMap(value -> value.worldTarget()).flatMap(WorldWorkTarget::packedBlockPosition).isPresent()
-                && !atTable && !inDanger(librarian)
-                && VillagerRuntimeBudget.dueForNavigationRetry(level, librarian)) {
+        if (VillagerWorkGoal.needsPath(level, librarian, next, atTable)) {
             BlockPos target = BlockPos.of(next.activeWork().orElseThrow().worldTarget().orElseThrow()
                     .packedBlockPosition().orElseThrow());
             librarian.getNavigation().moveTo(target.getX() + .5D, target.getY(), target.getZ() + .5D, .5D);
+            VillagerWorkGoal.track(librarian);
         }
         if (!next.equals(state)) {
             states.put(next);

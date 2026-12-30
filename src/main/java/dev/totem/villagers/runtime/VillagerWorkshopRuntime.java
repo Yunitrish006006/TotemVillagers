@@ -223,7 +223,7 @@ public final class VillagerWorkshopRuntime {
             if (!paused.equals(state)) {
                 workStates.put(paused);
             }
-            villager.getNavigation().stop();
+            VillagerWorkGoal.release(villager);
             return;
         }
         // World-source actions own their active cycle. A workshop tick must not
@@ -281,6 +281,7 @@ public final class VillagerWorkshopRuntime {
                 level.isLoaded(villager.blockPosition()), inDanger(villager), villager.isSleeping(),
                 level.isRaided(villager.blockPosition()), workshop.isPresent(), atWorkLocation, candidates);
         if (tableWork && workshop.isPresent() && VillageWorktable.waitingForTable(level, villager, workshop.get().jobSite())) {
+            VillagerWorkGoal.release(villager);
             VillagerWorkMemory.defer(villager, state.activeWork().orElseThrow());
             workStates.put(state.withActiveWork(Optional.empty(), Optional.of(new TradeDiagnostic(
                     currentOrder.orElseThrow().id(), WorkSource.WORKSHOP, state.activeWork().orElseThrow().elapsedTicks(), "waiting for crafting table"))));
@@ -292,15 +293,18 @@ public final class VillagerWorkshopRuntime {
             next = commitReadyWorkshopWork(scheduled.state(), scheduled.readyToCommit().orElseThrow(), workshop.orElse(null), level, villager, liveOffers);
         }
 
-        if (state.activeWork().isPresent() && next.activeWork().isEmpty()) {
-            villager.getNavigation().stop();
-        } else if (next.activeWork().isPresent() && workshop.isPresent() && !atWorkLocation && !inDanger(villager)
-                && VillagerRuntimeBudget.dueForNavigationRetry(level, villager)) {
+        // A newly selected recipe can require a different destination than the profession block.
+        if (state.activeWork().isEmpty() && next.activeWork().isPresent()) {
+            tableWork = usesTable(level, candidateCatalog.require(next.activeWork().get().orderId()));
+            if (tableWork) atWorkLocation = VillageWorktable.atTable(level, villager);
+        }
+        if (VillagerWorkGoal.needsPath(level, villager, next, atWorkLocation)) {
             BlockPos jobSite = workshop.orElseThrow().jobSite();
             if (tableWork) VillageWorktable.approach(level, villager, jobSite);
             else if (level.getBlockState(jobSite).is(net.minecraft.world.level.block.Blocks.COMPOSTER))
                 dev.totem.villagers.world.WorldWorkNavigation.moveToReach(level, villager, jobSite, .5D);
             else villager.getNavigation().moveTo(jobSite.getX() + .5D, jobSite.getY(), jobSite.getZ() + .5D, .5D);
+            VillagerWorkGoal.track(villager);
         }
         if (!next.equals(state)) {
             workStates.put(next);

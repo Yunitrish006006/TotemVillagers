@@ -18,8 +18,7 @@ public final class VillagerRuntimeBudget {
     }
 
     public static boolean dueForNavigationRetry(ServerLevel level, Villager villager) {
-        return villager.getNavigation().isDone()
-                && due(level.getGameTime(), villager.getUUID(), NAVIGATION_RETRY_INTERVAL_TICKS);
+        return due(level.getGameTime(), villager.getUUID(), NAVIGATION_RETRY_INTERVAL_TICKS);
     }
 
     /** Pure overload used by deterministic budget tests. */

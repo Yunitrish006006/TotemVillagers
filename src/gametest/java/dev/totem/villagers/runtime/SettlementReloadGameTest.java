@@ -27,7 +27,11 @@ public final class SettlementReloadGameTest {
         var previous = settings.settings().mode();
         settings.setMode(WorkBackedTradingMode.DISABLED);
         level.setChunkForced(chunkX,chunkZ,true);
-        level.getChunkAt(base);
+        // Entity ticking needs the complete radius-two chunk range in 26.4. Finish generation
+        // before spawning residents so a fast GameTest clock cannot outrun the initial load.
+        for (int x = chunkX - 2; x <= chunkX + 2; x++) {
+            for (int z = chunkZ - 2; z <= chunkZ + 2; z++) level.getChunk(x, z);
+        }
         BlockPos.betweenClosedStream(base.below(), base.offset(11,-1,10))
                 .forEach(p -> level.setBlock(p,Blocks.DIRT.defaultBlockState(),2));
         var miner = BuilderSettlementGameTest.resident(h,"totem:miner",base.east(),base.south(5));
