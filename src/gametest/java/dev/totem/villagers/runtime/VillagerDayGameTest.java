@@ -27,11 +27,11 @@ public class VillagerDayGameTest {
         var mode = WorkBackedTradingSettingsSavedData.forServer(server);
         var previous = mode.settings().mode();
         mode.setMode(WorkBackedTradingMode.ENFORCED);
-        var start = h.absolutePos(new BlockPos(12, 6, 6));
-        for (var pos : BlockPos.betweenClosed(start.offset(-11, -1, -3), start.offset(12, 2, 4))) {
+        var start = h.absolutePos(new BlockPos(6, 6, 6));
+        for (var pos : BlockPos.betweenClosed(start.offset(-5, -1, -3), start.offset(9, 2, 4))) {
             level.setBlock(pos, (pos.getY() < start.getY() ? Blocks.DIRT : Blocks.AIR).defaultBlockState(), 2);
         }
-        var station = start.east(9);
+        var station = start.east(6);
         var table = station.east(2);
         level.setBlockAndUpdate(station, Blocks.COMPOSTER.defaultBlockState());
         level.setBlockAndUpdate(table, Blocks.CRAFTING_TABLE.defaultBlockState());
@@ -44,11 +44,11 @@ public class VillagerDayGameTest {
         stock.insertExact(new ItemStack(Items.COOKED_BEEF, 4));
         stock.insertExact(new ItemStack(Items.IRON_HOE));
         var states = VillagerWorkSavedData.forServer(server);
-        var distraction = new WalkTarget(start.west(10), .5F, 0);
+        var distraction = new WalkTarget(start.west(5), .5F, 0);
         long[] diverted = {-1};
         boolean[] walked = {false};
         boolean[] resumed = {false};
-        var meeting = new WalkTarget(start.west(8), .5F, 0);
+        var meeting = new WalkTarget(start.west(4), .5F, 0);
         Path[] meetingPath = {null};
         h.runBeforeTestEnd(() -> {
             states.remove(farmer.getUUID());
@@ -69,7 +69,7 @@ public class VillagerDayGameTest {
             if (diverted[0] < 0) {
                 diverted[0] = h.getTick();
                 brain.setMemory(MemoryModuleType.WALK_TARGET, distraction);
-                h.assertTrue(farmer.getNavigation().moveTo(start.getX() - 9.5, start.getY(), start.getZ() + .5, .5),
+                h.assertTrue(farmer.getNavigation().moveTo(start.getX() - 4.5, start.getY(), start.getZ() + .5, .5),
                         "Could not start the competing walk");
             }
             if (!walked[0]) {
@@ -80,7 +80,7 @@ public class VillagerDayGameTest {
                 if (walked[0]) {
                     h.setTime(9001);
                     brain.setMemory(MemoryModuleType.WALK_TARGET, meeting);
-                    h.assertTrue(farmer.getNavigation().moveTo(start.getX() - 7.5, start.getY(), start.getZ() + .5, .5),
+                    h.assertTrue(farmer.getNavigation().moveTo(start.getX() - 3.5, start.getY(), start.getZ() + .5, .5),
                             "Could not start the meeting walk");
                     meetingPath[0] = farmer.getNavigation().getPath();
                     brain.setMemory(MemoryModuleType.PATH, meetingPath[0]);
@@ -88,7 +88,9 @@ public class VillagerDayGameTest {
             }
         });
         h.succeedWhen(() -> {
-            h.assertTrue(resumed[0] && VillageWorktable.atTable(level, farmer), "Worker did not reach the table");
+            h.assertTrue(resumed[0], "Worker never yielded to the meeting walk");
+            h.assertTrue(VillageWorktable.atTable(level, farmer), "Worker did not return to the table from "
+                    + farmer.blockPosition().subtract(start) + " during " + brain.getActiveNonCoreActivity());
             h.assertTrue(stock.countMatchingItem(new ItemStack(Items.WHEAT)) == 0
                     && stock.countMatchingItem(new ItemStack(Items.BREAD)) == 1, "Expected one completed bread order");
         });
