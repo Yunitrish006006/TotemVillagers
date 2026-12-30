@@ -24,6 +24,7 @@ import dev.totem.villagers.runtime.VillagerFarmerCompostingRuntime;
 import dev.totem.villagers.content.TotemVillagerBlocks;
 import dev.totem.villagers.manual.VillagersManual;
 import dev.totem.villagers.woodcutter.TotemVillagerMenus;
+import dev.totem.villagers.woodcutter.WoodcuttingRecipe;
 import dev.totem.villagers.worker.TotemVillagerProfessions;
 import dev.totem.villagers.work.WorkOrderDefinitions;
 import dev.totem.villagers.worldgen.VillageUtilityFeature;
@@ -53,6 +54,7 @@ public final class TotemVillagers implements ModInitializer {
         VillageUtilityFeature.register();
         VillageUtilityPoolElement.register();
         TotemVillagerMenus.register();
+        WoodcuttingRecipe.register();
         TotemVillagerProfessions.register();
         WorkOrderDefinitions.registerReloadListener();
         MinerIncidentalOreDefinitions.registerReloadListener();

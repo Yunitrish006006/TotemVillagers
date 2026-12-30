@@ -123,21 +123,22 @@ public final class LumberjackWoodcutterRuntime {
         var stock = inventory.snapshot();
         for (var stack : stock) {
             if (!stack.is(ItemTags.PLANKS)) continue;
-            var sticks = stickRecipe(level, stack);
+            var sticks = WoodcutterRecipes.matching(level, stack).stream().filter(LumberjackWoodcutterRuntime::makesSticks).findFirst();
             if (sticks.isPresent()) return sticks;
         }
         for (var stack : stock) {
             if (!stack.is(ItemTags.LOGS)) continue;
-            var planks = WoodcutterRecipes.column(level, stack, 1)
-                    .filter(m -> m.output().is(ItemTags.PLANKS) && stickRecipe(level, m.output()).isPresent());
+            // A data pack may require planks from several logs for one batch of sticks.
+            var planks = WoodcutterRecipes.matching(level, stack).stream()
+                    .filter(m -> m.output().is(ItemTags.PLANKS) && WoodcutterRecipes.choices(level, m.output()).stream()
+                            .anyMatch(LumberjackWoodcutterRuntime::makesSticks)).findFirst();
             if (planks.isPresent()) return planks;
         }
         return Optional.empty();
     }
 
-    private static Optional<WoodcutterRecipes.Match> stickRecipe(ServerLevel level, ItemStack planks) {
-        return WoodcutterRecipes.column(level, planks, 2)
-                .filter(m -> ItemStack.isSameItemSameComponents(m.output(), new ItemStack(Items.STICK)));
+    private static boolean makesSticks(WoodcutterRecipes.Match match) {
+        return ItemStack.isSameItemSameComponents(match.output(), new ItemStack(Items.STICK));
     }
 
     static boolean serves(ServerLevel level, Villager seller, Villager buyer) {

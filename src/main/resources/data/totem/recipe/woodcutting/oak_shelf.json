@@ -1,0 +1,9 @@
+{
+  "type": "totem:woodcutting",
+  "ingredient": "minecraft:stripped_oak_log",
+  "count": 6,
+  "result": {
+    "id": "minecraft:oak_shelf",
+    "count": 6
+  }
+}

@@ -46,8 +46,6 @@
   "entity.totem.villager.guard": "Guardia",
   "block.totem.woodcutter": "Cortador de madera",
   "container.totem.woodcutter": "Cortador de madera",
-  "gui.totem_villagers.woodcutter.no_recipe": "No hay una receta de madera válida",
-  "gui.totem_villagers.woodcutter.selection": "%s/%s  •  %s de entrada",
   "tag.item.totem.woodcutter_inputs": "Entradas del cortador de madera",
   "tag.item.totem.woodcutter_outputs": "Salidas del cortador de madera",
   "gui.totem_villagers.trade.stock": "Existencias: %s/%s",

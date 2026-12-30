@@ -46,8 +46,6 @@
   "entity.totem.villager.guard": "衛兵",
   "block.totem.woodcutter": "木こり台",
   "container.totem.woodcutter": "木こり台",
-  "gui.totem_villagers.woodcutter.no_recipe": "有効な木材レシピがない",
-  "gui.totem_villagers.woodcutter.selection": "%s/%s  •  入力: %s",
   "tag.item.totem.woodcutter_inputs": "木こり台の材料",
   "tag.item.totem.woodcutter_outputs": "木こり台の出力",
   "gui.totem_villagers.trade.stock": "在庫: %s/%s",

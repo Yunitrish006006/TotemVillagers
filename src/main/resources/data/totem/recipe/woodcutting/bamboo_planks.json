@@ -1,0 +1,9 @@
+{
+  "type": "totem:woodcutting",
+  "ingredient": "#minecraft:bamboo_blocks",
+  "count": 1,
+  "result": {
+    "id": "minecraft:bamboo_planks",
+    "count": 2
+  }
+}

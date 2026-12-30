@@ -1,0 +1,9 @@
+{
+  "type": "totem:woodcutting",
+  "ingredient": "#minecraft:spruce_logs",
+  "count": 1,
+  "result": {
+    "id": "minecraft:spruce_planks",
+    "count": 4
+  }
+}

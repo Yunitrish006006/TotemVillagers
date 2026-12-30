@@ -1,0 +1,9 @@
+{
+  "type": "totem:woodcutting",
+  "ingredient": "#minecraft:birch_logs",
+  "count": 1,
+  "result": {
+    "id": "minecraft:birch_planks",
+    "count": 4
+  }
+}

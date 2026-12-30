@@ -1,0 +1,9 @@
+{
+  "type": "totem:woodcutting",
+  "ingredient": "minecraft:stripped_bamboo_block",
+  "count": 6,
+  "result": {
+    "id": "minecraft:bamboo_shelf",
+    "count": 6
+  }
+}

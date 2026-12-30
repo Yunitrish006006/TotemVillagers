@@ -1,0 +1,9 @@
+{
+  "type": "totem:woodcutting",
+  "ingredient": "minecraft:stripped_jungle_log",
+  "count": 6,
+  "result": {
+    "id": "minecraft:jungle_shelf",
+    "count": 6
+  }
+}

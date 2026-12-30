@@ -1,0 +1,9 @@
+{
+  "type": "totem:woodcutting",
+  "ingredient": "minecraft:cherry_planks",
+  "count": 2,
+  "result": {
+    "id": "minecraft:cherry_pressure_plate",
+    "count": 1
+  }
+}

@@ -121,14 +121,15 @@ jobs:
             runProductionClientGameTest --init-script "${GITHUB_WORKSPACE}/.github/scripts/repositories.gradle" \
             --init-script "${GITHUB_WORKSPACE}/.github/scripts/woodcutter-client.gradle" --no-daemon --stacktrace
           compgen -G 'build/run/productionClientGameTest/screenshots/*_totem-villagers-woodcutter-server-open.png' > /dev/null
-          for screenshot in build/run/productionClientGameTest/screenshots/*_totem-villagers-woodcutter-server-open.png; do test -s "$screenshot"; done
+          compgen -G 'build/run/productionClientGameTest/screenshots/*_totem-villagers-woodcutter-observer.png' > /dev/null
+          for screenshot in build/run/productionClientGameTest/screenshots/*_totem-villagers-woodcutter-*.png; do test -s "$screenshot"; done
 
       - name: Preserve woodcutter screenshot
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: woodcutter-client-${{ github.run_attempt }}
-          path: build/run/productionClientGameTest/screenshots/*_totem-villagers-woodcutter-server-open.png
+          path: build/run/productionClientGameTest/screenshots/*_totem-villagers-woodcutter-*.png
           if-no-files-found: ignore
 
       - name: Preserve tracking diagnostics on failure

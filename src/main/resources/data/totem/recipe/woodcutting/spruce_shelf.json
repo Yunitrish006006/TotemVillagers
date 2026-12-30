@@ -1,0 +1,9 @@
+{
+  "type": "totem:woodcutting",
+  "ingredient": "minecraft:stripped_spruce_log",
+  "count": 6,
+  "result": {
+    "id": "minecraft:spruce_shelf",
+    "count": 6
+  }
+}

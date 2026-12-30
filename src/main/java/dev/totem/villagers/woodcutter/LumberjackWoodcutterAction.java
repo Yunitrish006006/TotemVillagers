@@ -10,11 +10,10 @@ import net.minecraft.world.entity.npc.villager.Villager;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.phys.Vec3;
 
-import java.util.Optional;
 
 /**
  * Server-side processing at a physical Woodcutter for a Lumberjack's personal
- * inventory. It re-resolves the player crafting recipe immediately before the
+ * inventory. It re-resolves the woodcutting recipe immediately before the
  * atomic material exchange so a data-pack reload can never leave a stale
  * conversion active.
  */
@@ -28,20 +27,9 @@ public final class LumberjackWoodcutterAction {
                 || lumberjack.distanceToSqr(Vec3.atCenterOf(station)) > WORK_REACH_SQUARED) {
             return false;
         }
-        ItemStack input = uniformInput(selected).orElse(null);
-        if (input == null || !WoodcutterRecipes.acceptsInput(input)) {
-            return false;
-        }
-        var grid = selected.input();
-        var matches = grid.width() == 1 && grid.height() <= 2
-                ? WoodcutterRecipes.column(level, input, selected.inputCount()).stream()
-                : WoodcutterRecipes.matching(level, input).stream();
-        WoodcutterRecipes.Match live = matches
-                .filter(match -> match.id().equals(selected.id()))
-                .filter(match -> match.inputCount() == selected.inputCount())
-                .filter(match -> ItemStack.matches(match.output(), selected.output()))
-                .findFirst()
-                .orElse(null);
+        ItemStack input = selected.input();
+        var live = WoodcutterRecipes.matching(level, input).stream()
+                .filter(selected::sameConversion).findFirst().orElse(null);
         if (live == null || !inventory.exchangeExactMatching(input, live.output())) {
             return false;
         }
@@ -49,18 +37,5 @@ public final class LumberjackWoodcutterAction {
         lumberjack.playWorkSound();
         level.playSound(null, station, SoundEvents.UI_STONECUTTER_TAKE_RESULT, SoundSource.BLOCKS, 1.0F, 1.0F);
         return true;
-    }
-
-    private static Optional<ItemStack> uniformInput(WoodcutterRecipes.Match match) {
-        ItemStack material = match.input().items().stream()
-                .filter(stack -> !stack.isEmpty())
-                .findFirst()
-                .orElse(null);
-        if (material == null || match.input().items().stream()
-                .filter(stack -> !stack.isEmpty())
-                .anyMatch(stack -> !ItemStack.isSameItemSameComponents(stack, material))) {
-            return Optional.empty();
-        }
-        return Optional.of(material.copyWithCount(match.inputCount()));
     }
 }

@@ -1,0 +1,9 @@
+{
+  "type": "totem:woodcutting",
+  "ingredient": "minecraft:oak_planks",
+  "count": 2,
+  "result": {
+    "id": "minecraft:oak_pressure_plate",
+    "count": 1
+  }
+}

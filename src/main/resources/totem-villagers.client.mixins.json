@@ -4,6 +4,7 @@
   "compatibilityLevel": "JAVA_25",
   "client": [
     "MenuScreensMixin",
+    "StonecutterScreenInvoker",
     "BellScheduleLabelMixin",
     "AbstractContainerScreenTradeSnapshotMixin",
     "LivingEntityRendererItemModelResolverAccessor",
