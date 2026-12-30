@@ -108,7 +108,7 @@ public final class VillagerFishermanWorkRuntime {
             if (!paused.equals(state)) {
                 states.put(paused);
             }
-            fisherman.getNavigation().stop();
+            VillagerWorkGoal.release(fisherman);
             return;
         }
         if (state.activeWork().isEmpty() && !forceIdleScan
@@ -142,15 +142,12 @@ public final class VillagerFishermanWorkRuntime {
         if (scheduled.readyToCommit().isPresent()) {
             next = commit(level, fisherman, scheduled.state(), scheduled.readyToCommit().orElseThrow(), context.orElse(null), inventory);
         }
-        if (state.activeWork().isPresent() && next.activeWork().isEmpty()) {
-            fisherman.getNavigation().stop();
-        } else if (next.activeWork().flatMap(active -> active.worldTarget()).flatMap(WorldWorkTarget::packedBlockPosition).isPresent()
-                && !atTarget && !inDanger(fisherman)
-                && VillagerRuntimeBudget.dueForNavigationRetry(level, fisherman)) {
+        if (VillagerWorkGoal.needsPath(level, fisherman, next, atTarget)) {
             BlockPos water = BlockPos.of(next.activeWork().orElseThrow().worldTarget().orElseThrow()
                     .packedBlockPosition().orElseThrow());
             castingPosition(level, fisherman, water).ifPresent(position -> fisherman.getNavigation().moveTo(
                     position.getX() + .5D, position.getY(), position.getZ() + .5D, .5D));
+            VillagerWorkGoal.track(fisherman);
         }
         if (!next.equals(state)) {
             states.put(next);

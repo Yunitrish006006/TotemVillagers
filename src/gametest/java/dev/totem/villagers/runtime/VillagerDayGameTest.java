@@ -3,6 +3,7 @@ package dev.totem.villagers.runtime;
 import dev.totem.villagers.config.WorkBackedTradingMode;
 import dev.totem.villagers.config.WorkBackedTradingSettingsSavedData;
 import dev.totem.villagers.inventory.VillagerWorkInventorySavedData;
+import dev.totem.villagers.work.VillagerWorkSavedData;
 import dev.totem.villagers.work.WorkOrderDefinitions;
 import dev.totem.villagers.workshop.RecipeBackedWorkshopAction;
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
@@ -10,12 +11,89 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.GlobalPos;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.world.entity.ai.memory.MemoryModuleType;
+import net.minecraft.world.entity.ai.memory.WalkTarget;
 import net.minecraft.world.entity.schedule.Activity;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.pathfinder.Path;
 
 public class VillagerDayGameTest {
+    @GameTest(environment = "totem:work_goal", structure = "totem:river_households", maxTicks = 480)
+    public void workerLeavesAnUnrelatedWalkAndFinishesAtTheTable(GameTestHelper h) {
+        h.setTime(3000);
+        var level = h.getLevel();
+        var server = level.getServer();
+        var mode = WorkBackedTradingSettingsSavedData.forServer(server);
+        var previous = mode.settings().mode();
+        mode.setMode(WorkBackedTradingMode.ENFORCED);
+        var start = h.absolutePos(new BlockPos(12, 6, 6));
+        for (var pos : BlockPos.betweenClosed(start.offset(-11, -1, -3), start.offset(12, 2, 4))) {
+            level.setBlock(pos, (pos.getY() < start.getY() ? Blocks.DIRT : Blocks.AIR).defaultBlockState(), 2);
+        }
+        var station = start.east(9);
+        var table = station.east(2);
+        level.setBlockAndUpdate(station, Blocks.COMPOSTER.defaultBlockState());
+        level.setBlockAndUpdate(table, Blocks.CRAFTING_TABLE.defaultBlockState());
+        var farmer = BuilderSettlementGameTest.resident(h, "minecraft:farmer", start, start.south(3), false);
+        farmer.refreshBrain(level);
+        var brain = farmer.getBrain();
+        brain.setMemory(MemoryModuleType.JOB_SITE, GlobalPos.of(level.dimension(), station));
+        var stock = VillagerWorkInventorySavedData.forServer(server).inventory(farmer.getUUID());
+        stock.insertExact(new ItemStack(Items.WHEAT, 3));
+        stock.insertExact(new ItemStack(Items.COOKED_BEEF, 4));
+        stock.insertExact(new ItemStack(Items.IRON_HOE));
+        var states = VillagerWorkSavedData.forServer(server);
+        var distraction = new WalkTarget(start.west(10), .5F, 0);
+        long[] diverted = {-1};
+        boolean[] walked = {false};
+        boolean[] resumed = {false};
+        var meeting = new WalkTarget(start.west(8), .5F, 0);
+        Path[] meetingPath = {null};
+        h.runBeforeTestEnd(() -> {
+            states.remove(farmer.getUUID());
+            VillagerWorkInventorySavedData.forServer(server).drain(farmer.getUUID());
+            farmer.discard();
+            mode.setMode(previous);
+        });
+        h.onEachTick(() -> {
+            var order = states.get(farmer.getUUID()).flatMap(s -> s.activeWork());
+            if (meetingPath[0] != null && !resumed[0]) {
+                h.assertTrue(order.isPresent() && order.get().elapsedTicks() == 0, "Work progressed or vanished at meeting time");
+                h.assertTrue(brain.getMemory(MemoryModuleType.WALK_TARGET).orElse(null) == meeting
+                        && farmer.getNavigation().getPath() == meetingPath[0], "Work cancelled the meeting walk");
+                resumed[0] = true;
+                h.setTime(3000);
+            }
+            if (order.isEmpty()) return;
+            if (diverted[0] < 0) {
+                diverted[0] = h.getTick();
+                brain.setMemory(MemoryModuleType.WALK_TARGET, distraction);
+                h.assertTrue(farmer.getNavigation().moveTo(start.getX() - 9.5, start.getY(), start.getZ() + .5, .5),
+                        "Could not start the competing walk");
+            }
+            if (!walked[0]) {
+                h.assertTrue(order.get().elapsedTicks() == 0, "Advanced work before reaching the table");
+                walked[0] = brain.getMemory(MemoryModuleType.WALK_TARGET)
+                        .filter(walk -> walk.getTarget().currentBlockPosition().distSqr(table) == 1).isPresent();
+                h.assertTrue(walked[0] || h.getTick() - diverted[0] <= 12, "Work did not take over the competing walk");
+                if (walked[0]) {
+                    h.setTime(9001);
+                    brain.setMemory(MemoryModuleType.WALK_TARGET, meeting);
+                    h.assertTrue(farmer.getNavigation().moveTo(start.getX() - 7.5, start.getY(), start.getZ() + .5, .5),
+                            "Could not start the meeting walk");
+                    meetingPath[0] = farmer.getNavigation().getPath();
+                    brain.setMemory(MemoryModuleType.PATH, meetingPath[0]);
+                }
+            }
+        });
+        h.succeedWhen(() -> {
+            h.assertTrue(resumed[0] && VillageWorktable.atTable(level, farmer), "Worker did not reach the table");
+            h.assertTrue(stock.countMatchingItem(new ItemStack(Items.WHEAT)) == 0
+                    && stock.countMatchingItem(new ItemStack(Items.BREAD)) == 1, "Expected one completed bread order");
+        });
+    }
+
     @GameTest(environment = "totem:villager_day", structure = "totem:river_households", maxTicks = 1300)
     public void farmerWalksToBellAndBed(GameTestHelper h) {
         var level = h.getLevel();

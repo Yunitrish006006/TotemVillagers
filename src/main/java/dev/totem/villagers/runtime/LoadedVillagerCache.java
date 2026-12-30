@@ -33,6 +33,7 @@ public final class LoadedVillagerCache {
             BEFORE_WORK.clear();
             if (dev.totem.villagers.config.WorkBackedTradingSettingsSavedData.forServer(server).settings().mode()
                     != dev.totem.villagers.config.WorkBackedTradingMode.ENFORCED) {
+                VillagerWorkGoal.clear();
                 WORK_PATHS.clear();
                 return;
             }
@@ -41,6 +42,7 @@ public final class LoadedVillagerCache {
                     var navigation = v.getNavigation();
                     if (workTime(level, v)) BEFORE_WORK.put(v, navigation.getPath());
                     else {
+                        VillagerWorkGoal.release(v);
                         var workPath = WORK_PATHS.remove(v);
                         if (workPath != null && navigation.getPath() == workPath) navigation.stop();
                     }
@@ -53,11 +55,17 @@ public final class LoadedVillagerCache {
             }
         });
         ServerEntityEvents.ENTITY_UNLOAD.register((entity, level) -> {
-            if (entity instanceof Villager) invalidate(level);
+            if (entity instanceof Villager worker) {
+                VillagerWorkGoal.release(worker);
+                WORK_PATHS.remove(worker);
+                BEFORE_WORK.remove(worker);
+                invalidate(level);
+            }
         });
         ServerLifecycleEvents.SERVER_STOPPED.register(server -> {
             synchronized (SNAPSHOTS) {
                 SNAPSHOTS.clear();
+                VillagerWorkGoal.clear();
                 WORK_PATHS.clear();
                 BEFORE_WORK.clear();
             }

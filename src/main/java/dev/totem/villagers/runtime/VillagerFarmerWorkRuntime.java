@@ -95,7 +95,7 @@ public final class VillagerFarmerWorkRuntime {
             if (!paused.equals(state)) {
                 states.put(paused);
             }
-            farmer.getNavigation().stop();
+            VillagerWorkGoal.release(farmer);
             return;
         }
         if (state.activeWork().isEmpty() && !forceIdleScan
@@ -130,14 +130,11 @@ public final class VillagerFarmerWorkRuntime {
         if (scheduled.readyToCommit().isPresent()) {
             next = commit(level, farmer, scheduled.state(), scheduled.readyToCommit().orElseThrow(), context.orElse(null));
         }
-        if (state.activeWork().isPresent() && next.activeWork().isEmpty()) {
-            farmer.getNavigation().stop();
-        } else if (next.activeWork().flatMap(active -> active.worldTarget()).flatMap(WorldWorkTarget::packedBlockPosition).isPresent()
-                && !atTarget && !inDanger(farmer)
-                && VillagerRuntimeBudget.dueForNavigationRetry(level, farmer)) {
+        if (VillagerWorkGoal.needsPath(level, farmer, next, atTarget)) {
             BlockPos crop = BlockPos.of(next.activeWork().orElseThrow().worldTarget().orElseThrow()
                     .packedBlockPosition().orElseThrow());
             farmer.getNavigation().moveTo(crop.getX() + .5D, crop.getY(), crop.getZ() + .5D, .5D);
+            VillagerWorkGoal.track(farmer);
         }
         if (next.activeWork().isEmpty() && state.activeWork().isEmpty() && context.isPresent()
                 && candidates.isEmpty() && farmer.getNavigation().isDone() && !farmer.isSleeping()

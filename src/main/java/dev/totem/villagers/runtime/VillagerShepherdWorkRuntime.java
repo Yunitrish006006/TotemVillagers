@@ -90,7 +90,7 @@ public final class VillagerShepherdWorkRuntime {
             if (!paused.equals(state)) {
                 states.put(paused);
             }
-            shepherd.getNavigation().stop();
+            VillagerWorkGoal.release(shepherd);
             return;
         }
         if (state.activeWork().isEmpty() && !forceIdleScan
@@ -145,16 +145,13 @@ public final class VillagerShepherdWorkRuntime {
             next = commit(level, shepherd, scheduled.state(), scheduled.readyToCommit().orElseThrow(), context.orElse(null),
                     inventory);
         }
-        if (state.activeWork().isPresent() && next.activeWork().isEmpty()) {
-            shepherd.getNavigation().stop();
-        } else if (next.activeWork().flatMap(active -> active.worldTarget()).flatMap(WorldWorkTarget::entityId).isPresent()
-                && !atTarget && !inDanger(shepherd)
-                && VillagerRuntimeBudget.dueForNavigationRetry(level, shepherd)) {
+        if (VillagerWorkGoal.needsPath(level, shepherd, next, atTarget)) {
             Sheep sheep = next.activeWork().flatMap(active -> active.worldTarget()).flatMap(WorldWorkTarget::entityId)
                     .map(level::getEntity).filter(Sheep.class::isInstance).map(Sheep.class::cast).orElse(null);
             if (sheep != null) {
                 if (VillagerWorkMemory.observe(shepherd, sheep)) shepherd.getNavigation().moveTo(sheep, .5D);
             }
+            VillagerWorkGoal.track(shepherd);
         }
         if (!next.equals(state)) {
             states.put(next);
