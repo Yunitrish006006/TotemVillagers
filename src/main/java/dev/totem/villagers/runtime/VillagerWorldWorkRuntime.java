@@ -1,7 +1,5 @@
 package dev.totem.villagers.runtime;
 
-import dev.totem.villagers.config.WorkBackedTradingMode;
-import dev.totem.villagers.config.WorkBackedTradingSettingsSavedData;
 import dev.totem.villagers.inventory.VillagerWorkInventory;
 import dev.totem.villagers.inventory.VillagerWorkInventorySavedData;
 import dev.totem.villagers.schedule.VillagerWorkScheduler;
@@ -60,44 +58,38 @@ public final class VillagerWorldWorkRuntime {
     private VillagerWorldWorkRuntime() {
     }
 
+    /** Shared discovery is budgeted per level. Only the villager Brain drives a worker. */
     public static void register() {
-        ServerTickEvents.END_SERVER_TICK.register(VillagerWorldWorkRuntime::tick);
+        ServerTickEvents.END_SERVER_TICK.register(server -> {
+            if (VillagerWorkBehavior.enabled(server)) {
+                for (var level : server.getAllLevels()) WildResourceSearch.get(level).tick(level);
+            }
+        });
     }
 
-    /** Public only for deterministic GameTests of selection, navigation and commit. */
+    /** Synchronous driver for deterministic fixtures with vanilla AI disabled. */
     public static void tickForGameTest(MinecraftServer server) {
-        run(server, true);
-    }
-
-    private static void tick(MinecraftServer server) {
-        if (WorkBackedTradingSettingsSavedData.forServer(server).settings().mode() != WorkBackedTradingMode.ENFORCED) {
-            return;
-        }
-        run(server, false);
-    }
-
-    private static void run(MinecraftServer server, boolean forceIdleScan) {
-        WorkOrderCatalog catalog = WorkOrderDefinitions.catalog();
-        if (catalog.snapshot().values().stream().noneMatch(order -> order.allowedSources().contains(WorkSource.WORLD))) {
-            return;
-        }
-        VillagerWorkSavedData states = VillagerWorkSavedData.forServer(server);
-        WorkerAssignmentSavedData assignments = WorkerAssignmentSavedData.forServer(server);
-        VillagerWorkInventorySavedData inventories = VillagerWorkInventorySavedData.forServer(server);
-        for (ServerLevel level : server.getAllLevels()) {
+        for (var level : server.getAllLevels()) {
             WildResourceSearch.get(level).tick(level);
-            for (Villager villager : LoadedVillagerCache.workers(level)) {
-                String professionId = professionId(villager);
-                if ("totem:miner".equals(professionId) || "totem:lumberjack".equals(professionId)) {
-                    tickWorker(level, villager, professionId, catalog, states, assignments, inventories, forceIdleScan);
-                }
+            for (var worker : LoadedVillagerCache.workers(level)) {
+                if ("totem:miner".equals(professionId(worker)) || "totem:lumberjack".equals(professionId(worker))) step(level, worker);
             }
         }
     }
 
+    static void step(ServerLevel level, Villager worker) {
+        var server = level.getServer();
+        var states = VillagerWorkSavedData.forServer(server);
+        tickWorker(level, worker, professionId(worker),
+                WorkOrderDefinitions.catalog(),
+                states,
+                WorkerAssignmentSavedData.forServer(server),
+                VillagerWorkInventorySavedData.forServer(server));
+    }
+
     private static void tickWorker(ServerLevel level, Villager worker, String professionId, WorkOrderCatalog catalog,
                                    VillagerWorkSavedData states, WorkerAssignmentSavedData assignments,
-                                   VillagerWorkInventorySavedData inventories, boolean forceIdleScan) {
+                                   VillagerWorkInventorySavedData inventories) {
         VillagerWorkState state = states.getOrCreate(worker.getUUID());
         if (state.activeWork().isPresent() && state.activeWork().orElseThrow().source() != WorkSource.WORLD) {
             VillagerHeadStatus.clear(worker, WORLD_SHORTAGES);
@@ -110,10 +102,6 @@ public final class VillagerWorldWorkRuntime {
                 states.put(paused);
             }
             VillagerWorkGoal.release(worker);
-            return;
-        }
-        if (state.activeWork().isEmpty() && !forceIdleScan
-                && !VillagerRuntimeBudget.dueForIdleScan(level, worker)) {
             return;
         }
         Optional<WorkZoneRecord> zone = ZONES.assignedZone(worker.getUUID(), professionId,
@@ -137,7 +125,7 @@ public final class VillagerWorldWorkRuntime {
                 wild = true;
             }
         }
-        if (forceIdleScan || VillagerRuntimeBudget.dueForIdleScan(level, worker)) {
+        if (state.activeWork().isEmpty() || VillagerRuntimeBudget.dueForIdleScan(level, worker)) {
             var miner = professionId.equals("totem:miner");
             VillagerHeadStatus.Kind shortage = null;
             if (VillageWorkshopApprenticeship.available(level, worker)) {

@@ -32,6 +32,7 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.tags.TagKey;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.ai.memory.MemoryModuleType;
+import net.minecraft.world.entity.schedule.Activity;
 import net.minecraft.world.entity.npc.villager.Villager;
 import net.minecraft.world.entity.npc.villager.VillagerProfession;
 import net.minecraft.world.item.Item;
@@ -206,7 +207,7 @@ public final class MinimumVillageProductionGameTest {
         }
     }
 
-    @GameTest(environment = "totem:founding_work", maxTicks = 300)
+    @GameTest(environment = "totem:founding_work", padding = 16, maxTicks = 400)
     public void autonomousRuntimesNavigateAndProduceForAllThreeFoundingRoles(GameTestHelper helper) {
         ServerLevel level = helper.getLevel();
         var server = level.getServer();
@@ -226,16 +227,20 @@ public final class MinimumVillageProductionGameTest {
         BlockPos furnace = helper.absolutePos(new BlockPos(1, 2, 3));
         BlockPos stone = helper.absolutePos(new BlockPos(6, 2, 3));
         BlockPos treeBase = helper.absolutePos(new BlockPos(6, 2, 6));
-        prepareWalkway(helper, 1, 1, 6);
-        prepareWalkway(helper, 3, 1, 6);
-        prepareWalkway(helper, 6, 1, 6);
+        // Leave space for a vanilla stroll before the first scheduled work tick. Narrow
+        // raised lanes let workers step off a two-block ledge and strand themselves.
+        for (int z = -4; z <= 11; z++) prepareWalkway(helper, z, -4, 11);
 
         helper.setBlock(new BlockPos(1, 1, 2), Blocks.COBBLESTONE);
         helper.setBlock(new BlockPos(1, 2, 2), Blocks.COMPOSTER);
         helper.setBlock(new BlockPos(6, 1, 1), Blocks.FARMLAND);
         CropBlock wheat = (CropBlock) Blocks.WHEAT;
         level.setBlock(crop, wheat.getStateForAge(wheat.getMaxAge()), 3);
-        helper.setBlock(new BlockPos(1, 2, 3), Blocks.FURNACE);
+        helper.setBlock(new BlockPos(1, 2, 3), Blocks.COBBLESTONE);
+        helper.runAfterDelay(45, () -> {
+            require(helper, level.getBlockState(stone).is(Blocks.STONE), "Stone was mined without a furnace");
+            level.setBlockAndUpdate(furnace, Blocks.FURNACE.defaultBlockState());
+        });
         helper.setBlock(new BlockPos(6, 2, 3), Blocks.STONE);
         helper.setBlock(new BlockPos(6, 1, 6), Blocks.DIRT);
         for (int height = 0; height < 4; height++) {
@@ -270,6 +275,25 @@ public final class MinimumVillageProductionGameTest {
                 "Could not give the manual-zone Lumberjack an axe and physical replanting sapling");
         require(helper, farmerInventory.insertExact(new ItemStack(Items.IRON_HOE)),
                 "Could not give the Farmer a personal iron hoe");
+        var observed = new java.util.HashSet<String>();
+        var completed = new java.util.HashSet<Villager>();
+        helper.onEachTick(() -> {
+            // Check position at the moment of each delivery, before the next vanilla stroll.
+            if (count(farmerInventory, Items.WHEAT) > 0 && completed.add(farmer))
+                require(helper, farmer.distanceToSqr(Vec3.atCenterOf(crop)) <= 16.0D, "Harvested away from the crop");
+            if (count(minerInventory, Items.COBBLESTONE) > 0 && completed.add(miner))
+                require(helper, WorldWorkNavigation.isWithinReach(miner, stone), "Mined away from the rock face");
+            if (count(lumberjackInventory, Items.OAK_LOG) >= 4 && completed.add(lumberjack))
+                require(helper, WorldWorkNavigation.isWithinReach(lumberjack, treeBase), "Cut logs away from the tree");
+            for (var worker : List.of(farmer, miner, lumberjack)) {
+                var brain = worker.getBrain();
+                if (!brain.isActive(worker == lumberjack ? Activity.IDLE : Activity.WORK)) continue;
+                if (worker == miner && brain.getMemory(MemoryModuleType.JOB_SITE).filter(site -> site.pos().equals(furnace)).isEmpty()) continue;
+                for (var behavior : brain.getRunningBehaviors()) {
+                    if (behavior instanceof dev.totem.villagers.runtime.VillagerWorkBehavior) observed.add(behavior.debugString());
+                }
+            }
+        });
         helper.succeedWhen(() -> {
             // The live GameTest server also runs vanilla POI reset AI. This
             // fixture supplies the Composter directly rather than through the
@@ -288,12 +312,11 @@ public final class MinimumVillageProductionGameTest {
                             + ", state=" + workState(server, farmer) + "/" + workState(server, miner)
                             + "/" + workState(server, lumberjack)
                             + ", facts=" + farmerFacts(level, farmer, composter, crop)
-                            + "/" + minerFacts(level, miner, stone, minerZone)
+                            + "/" + minerFacts(level, miner, stone)
                             + "/" + lumberjackFacts(level, lumberjack, treeBase, lumberjackZone));
-            require(helper, farmer.distanceToSqr(Vec3.atCenterOf(crop)) <= 16.0D
-                            && WorldWorkNavigation.isWithinReach(miner, stone)
-                            && WorldWorkNavigation.isWithinReach(lumberjack, treeBase),
-                    "A founding resource worker committed without occupying an adjacent work face");
+            require(helper, observed.containsAll(List.of("totem:harvest_and_replant", "totem:mine", "totem:chop_and_replant")),
+                    "Missing scheduled Brain behaviors, observed " + observed);
+            require(helper, completed.size() == 3, "Expected three observed deliveries");
             assignments.removeZone(minerZone.id());
             assignments.removeZone(lumberjackZone.id());
             VillagerWorkSavedData.forServer(server).remove(farmer.getUUID());
@@ -339,14 +362,14 @@ public final class MinimumVillageProductionGameTest {
                 + ",permission=" + WorldWorkPermissions.mayWork(level, farmer, crop);
     }
 
-    private static String minerFacts(ServerLevel level, Villager miner, BlockPos stone, WorkZoneRecord zone) {
+    private static String minerFacts(ServerLevel level, Villager miner, BlockPos stone) {
         return professionId(miner) + ",food=" + VillagerNutrition.foodLevel(miner)
                 + ",target=" + level.getBlockState(stone).is(MINER_TARGETS)
                 + ",path=" + (miner.getNavigation().createPath(stone, 0) != null)
                 + ",workPath=" + WorldWorkNavigation.pathToReach(level, miner, stone)
                 .map(path -> path.getEndNode() + "->" + path.getTarget()).orElse("none")
                 + ",permission=" + WorldWorkPermissions.mayWork(level, miner, stone)
-                + ",station=" + MinerFurnaceWorkstation.ensureAssigned(level, miner, zone.zone()).isPresent();
+                + ",station=" + miner.getBrain().getMemory(MemoryModuleType.JOB_SITE);
     }
 
     private static String lumberjackFacts(ServerLevel level, Villager lumberjack, BlockPos treeBase, WorkZoneRecord zone) {
@@ -406,6 +429,8 @@ public final class MinimumVillageProductionGameTest {
         }
         villager.setVillagerData(villager.getVillagerData().withProfession(
                 BuiltInRegistries.VILLAGER_PROFESSION.wrapAsHolder(profession)));
+        villager.setVillagerDataFinalized(true);
+        villager.refreshBrain(helper.getLevel());
         return villager;
     }
 

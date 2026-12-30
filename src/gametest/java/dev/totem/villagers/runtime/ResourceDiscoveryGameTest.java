@@ -45,7 +45,9 @@ public final class ResourceDiscoveryGameTest {
         var worker = BuilderSettlementGameTest.resident(h, role, origin, origin.west(2), false);
         // Keep random village wandering from moving the search origin inside the old 512-cell window.
         // Release normal movement as soon as the production scheduler independently selects the far block.
-        worker.setNoAi(true);
+        var movement = worker.getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.MOVEMENT_SPEED);
+        double speed = movement.getBaseValue();
+        movement.setBaseValue(0);
         var jobs = WorkerAssignmentSavedData.forServer(server);
         var zone = jobs.createZone(role, new WorkZone(UUID.randomUUID(), level.dimension().identifier().toString(),
                 new BlockCoordinate(origin.getX()-12, origin.getY(), origin.getZ()-12),
@@ -84,9 +86,9 @@ public final class ResourceDiscoveryGameTest {
                 opened[0] = true;
             }
             if (opened[0] && !supplier[0]) supplier[0] = VillagerWorldWorkRuntime.canKeepSupplying(level, worker, zone);
-            if (worker.isNoAi() && supplier[0] && states.get(worker.getUUID()).flatMap(s -> s.activeWork())
+            if (movement.getBaseValue() == 0 && supplier[0] && states.get(worker.getUUID()).flatMap(s -> s.activeWork())
                     .flatMap(work -> work.worldTarget()).flatMap(pos -> pos.packedBlockPosition())
-                    .filter(pos -> pos == target.asLong()).isPresent()) worker.setNoAi(false);
+                    .filter(pos -> pos == target.asLong()).isPresent()) movement.setBaseValue(speed);
 
             h.assertTrue(!premature[0] && supplier[0] && stock.countMatchingItem(new ItemStack(mine ? Items.COBBLESTONE : Items.OAK_LOG)) >= (mine ? 1 : 4)
                     && (mine ? level.getBlockState(target).isAir() : level.getBlockState(target).is(Blocks.OAK_SAPLING))

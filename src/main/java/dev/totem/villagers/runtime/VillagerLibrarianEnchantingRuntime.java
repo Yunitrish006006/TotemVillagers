@@ -1,7 +1,5 @@
 package dev.totem.villagers.runtime;
 
-import dev.totem.villagers.config.WorkBackedTradingMode;
-import dev.totem.villagers.config.WorkBackedTradingSettingsSavedData;
 import dev.totem.villagers.inventory.VillagerWorkInventory;
 import dev.totem.villagers.inventory.VillagerWorkInventorySavedData;
 import dev.totem.villagers.inventory.VillagerPhysicalStock;
@@ -29,7 +27,6 @@ import dev.totem.villagers.workshop.LibrarianEnchantingEquipmentWorkshopAction;
 import dev.totem.villagers.workshop.WorkshopCommitResult;
 import dev.totem.villagers.workshop.WorkshopCommitService;
 import dev.totem.villagers.world.WorldWorkPermissions;
-import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.server.MinecraftServer;
@@ -63,15 +60,6 @@ public final class VillagerLibrarianEnchantingRuntime {
     private VillagerLibrarianEnchantingRuntime() {
     }
 
-    public static void register() {
-        ServerTickEvents.END_SERVER_TICK.register(VillagerLibrarianEnchantingRuntime::tick);
-    }
-
-    /** Runs the production path synchronously for GameTests. */
-    public static void tickForGameTest(MinecraftServer server) {
-        run(server, true);
-    }
-
     public static WorkOrder orderForVillagerLevel(int villagerLevel) {
         return new WorkOrder(ORDER_PREFIX + villagerLevel, "minecraft:librarian",
                 new ItemAmount("minecraft:enchanted_book", 1), List.of(
@@ -80,29 +68,24 @@ public final class VillagerLibrarianEnchantingRuntime {
                 ), Set.of(WorkSource.ENCHANTING), "", WORK_TICKS, 1);
     }
 
-    private static void tick(MinecraftServer server) {
-        if (WorkBackedTradingSettingsSavedData.forServer(server).settings().mode() != WorkBackedTradingMode.ENFORCED) {
-            return;
-        }
-        run(server, false);
-    }
-
-    private static void run(MinecraftServer server, boolean forceIdleScan) {
-        VillagerWorkSavedData states = VillagerWorkSavedData.forServer(server);
-        VillagerWorkInventorySavedData inventories = VillagerWorkInventorySavedData.forServer(server);
-        for (ServerLevel level : server.getAllLevels()) {
-            for (Villager villager : LoadedVillagerCache.workers(level)) {
-                if (isLibrarian(villager)) {
-                    tickLibrarian(level, villager, states, inventories, forceIdleScan);
-                }
+    /** Synchronous driver for deterministic fixtures with vanilla AI disabled. */
+    public static void tickForGameTest(MinecraftServer server) {
+        for (var level : server.getAllLevels()) {
+            for (var worker : LoadedVillagerCache.workers(level)) {
+                if (isLibrarian(worker)) step(level, worker);
             }
         }
     }
 
+    static void step(ServerLevel level, Villager worker) {
+        var server = level.getServer();
+        var states = VillagerWorkSavedData.forServer(server);
+        tickLibrarian(level, worker, states,
+                VillagerWorkInventorySavedData.forServer(server));
+    }
+
     private static void tickLibrarian(
-            ServerLevel level, Villager librarian, VillagerWorkSavedData states, VillagerWorkInventorySavedData inventories,
-            boolean forceIdleScan
-    ) {
+            ServerLevel level, Villager librarian, VillagerWorkSavedData states, VillagerWorkInventorySavedData inventories) {
         VillagerWorkState state = states.getOrCreate(librarian.getUUID());
         if (!VillagerWorkNeeds.canWork(librarian)) {
             VillagerWorkState paused = VillagerWorkNeeds.pauseForHunger(state);
@@ -116,9 +99,6 @@ public final class VillagerLibrarianEnchantingRuntime {
             return;
         }
         boolean active = state.activeWork().isPresent();
-        if (!active && !forceIdleScan && !VillagerRuntimeBudget.dueForIdleScan(level, librarian)) {
-            return;
-        }
 
         int villagerLevel = librarian.getVillagerData().level();
         List<WorkOrder> orders = ordersForVillagerLevel(villagerLevel);

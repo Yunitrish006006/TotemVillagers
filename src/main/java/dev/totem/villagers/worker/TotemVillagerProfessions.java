@@ -7,6 +7,8 @@ import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.sounds.SoundEvents;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.entity.npc.villager.Villager;
 import net.minecraft.world.entity.ai.village.poi.PoiType;
 import net.minecraft.world.entity.npc.villager.VillagerProfession;
 import net.minecraft.world.item.Item;
@@ -16,8 +18,8 @@ import java.util.function.Predicate;
 
 /**
  * Specialist professions are registered once but deliberately cannot be acquired
- * from arbitrary vanilla POIs. An operator assigns them only after configuring the
- * required Work Zone / managed village boundary.
+ * from arbitrary vanilla POIs. Villages or operators assign them through the
+ * worker assignment system.
  */
 public final class TotemVillagerProfessions {
     public static final Identifier MINER_ID = Identifier.fromNamespaceAndPath("totem", "miner");
@@ -29,6 +31,13 @@ public final class TotemVillagerProfessions {
     private static boolean registered;
 
     private TotemVillagerProfessions() {
+    }
+
+    public static boolean assignedSpecialist(ServerLevel level, Villager worker) {
+        var id = BuiltInRegistries.VILLAGER_PROFESSION.getKey(worker.getVillagerData().profession().value());
+        return (MINER_ID.equals(id) || LUMBERJACK_ID.equals(id) || BUILDER_ID.equals(id) || GUARD_ID.equals(id))
+                && WorkerAssignmentSavedData.forServer(level.getServer()).getAssignment(worker.getUUID())
+                .filter(a -> id.toString().equals(a.roleId())).isPresent();
     }
 
     public static synchronized void register() {

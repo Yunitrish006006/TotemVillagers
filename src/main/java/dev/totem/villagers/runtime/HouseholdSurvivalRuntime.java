@@ -31,7 +31,7 @@ import java.util.Comparator;
 
 /** Temporary food work for housed adults before a village can support permanent careers. */
 public final class HouseholdSurvivalRuntime {
-    private static final int WORK_INTERVAL = 100;
+    static final int WORK_INTERVAL = 100;
     private static final int SEARCH_RADIUS = 6;
     private static final int RATION = 20;
     private static final ToolsmithFiberWorldWorkAction GRASS = new ToolsmithFiberWorldWorkAction();
@@ -50,7 +50,6 @@ public final class HouseholdSurvivalRuntime {
                         HouseholdResourceRequests.reconcile(level, worker);
                         VillagerCareerHistory.observe(worker, WORK_INTERVAL);
                         VillageFoodForecast.sample(level, worker, level.getGameTime());
-                        work(level, worker);
                     }
                 }
             }
