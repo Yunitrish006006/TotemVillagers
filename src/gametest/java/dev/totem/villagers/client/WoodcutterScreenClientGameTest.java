@@ -12,12 +12,17 @@ import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContex
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.client.input.MouseButtonInfo;
+import net.minecraft.client.renderer.item.MissingItemModel;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.world.inventory.ContainerInput;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.item.crafting.CraftingInput;
+import net.minecraft.world.item.crafting.RecipeType;
 import net.minecraft.world.level.block.state.BlockState;
 
+import java.util.List;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 
@@ -28,6 +33,7 @@ public final class WoodcutterScreenClientGameTest implements FabricClientGameTes
     public void runTest(ClientGameTestContext context) {
         try (var world = context.worldBuilder().create()) {
             world.getConnection().waitForChunksRender();
+            verifyCraftingAndHeldModel(context, world);
             var position = new AtomicReference<BlockPos>();
             var previous = new AtomicReference<BlockState>();
             try {
@@ -187,6 +193,42 @@ public final class WoodcutterScreenClientGameTest implements FabricClientGameTes
                 });
             }
         }
+    }
+
+    private static void verifyCraftingAndHeldModel(ClientGameTestContext context, TestSingleplayerContext world) {
+        world.getServer().runOnServer(server -> {
+            var player = server.getPlayerList().getPlayers().getFirst();
+            var plank = new ItemStack(Items.OAK_PLANKS);
+            var iron = new ItemStack(Items.IRON_INGOT);
+            var grid = CraftingInput.of(3, 2, List.of(
+                    plank, iron, plank,
+                    plank, plank, plank));
+            var recipe = server.getRecipeManager().getRecipeFor(RecipeType.CRAFTING, grid, player.level()).orElseThrow();
+            var result = recipe.value().assemble(grid);
+            require(recipe.id().identifier().equals(TotemVillagerBlocks.WOODCUTTER_ID)
+                    && result.is(TotemVillagerBlocks.WOODCUTTER_ITEM) && result.getCount() == 1,
+                    "Five planks around an iron ingot must craft one Woodcutter");
+
+            var inventory = player.getInventory();
+            inventory.setItem(9, plank.copyWithCount(5));
+            inventory.setItem(10, iron);
+            player.inventoryMenu.broadcastChanges();
+            require(player.getRecipeBook().contains(recipe.id()), "Woodcutter recipe did not unlock with materials");
+            inventory.setItem(9, ItemStack.EMPTY);
+            inventory.setItem(10, ItemStack.EMPTY);
+            var previous = inventory.setSelectedItem(result);
+            if (!previous.isEmpty()) inventory.add(previous);
+            player.inventoryMenu.broadcastChanges();
+        });
+        context.waitFor(client -> client.player.getMainHandItem().is(TotemVillagerBlocks.WOODCUTTER_ITEM));
+        context.runOnClient(client -> {
+            var model = client.player.getMainHandItem().get(DataComponents.ITEM_MODEL);
+            require(TotemVillagerBlocks.WOODCUTTER_ID.equals(model)
+                    && !(client.getModelManager().getItemModel(model) instanceof MissingItemModel),
+                    "Woodcutter in hand resolved to the missing item model");
+        });
+        context.waitTicks(12);
+        context.takeScreenshot("totem-villagers-woodcutter-held");
     }
 
     private static void clickSlab(WoodcutterScreen screen, int index, int cost) {

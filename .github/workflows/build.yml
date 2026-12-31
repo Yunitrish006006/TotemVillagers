@@ -120,6 +120,7 @@ jobs:
           ./gradlew -PtotemCoreJar="$CORE_JAR" -PtotemRemnantJar="$REMNANT_JAR" \
             runProductionClientGameTest --init-script "${GITHUB_WORKSPACE}/.github/scripts/repositories.gradle" \
             --init-script "${GITHUB_WORKSPACE}/.github/scripts/woodcutter-client.gradle" --no-daemon --stacktrace
+          compgen -G 'build/run/productionClientGameTest/screenshots/*_totem-villagers-woodcutter-held.png' > /dev/null
           compgen -G 'build/run/productionClientGameTest/screenshots/*_totem-villagers-woodcutter-server-open.png' > /dev/null
           compgen -G 'build/run/productionClientGameTest/screenshots/*_totem-villagers-woodcutter-observer.png' > /dev/null
           for screenshot in build/run/productionClientGameTest/screenshots/*_totem-villagers-woodcutter-*.png; do test -s "$screenshot"; done
